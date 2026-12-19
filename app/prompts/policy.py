@@ -26,6 +26,7 @@ _PROHIBITED_PATTERNS = [
 ]
 
 FIELD_QUESTIONS: Dict[str, Dict[Language, str]] = {
+    # --- Core 11 fields ---
     "age": {
         Language.EN: "What is your age in years?",
         Language.HI: "Aapki umar kitni hai?",
@@ -80,6 +81,190 @@ FIELD_QUESTIONS: Dict[str, Dict[Language, str]] = {
         Language.EN: "Does your household have a BPL card?",
         Language.HI: "Kya aapke parivar ke paas BPL card hai?",
         Language.BN: "Apnar poribarer ki BPL card ache?",
+    },
+
+    # --- Marriage & Residency (Kanyashree, Rupashree) ---
+    "marital_status": {
+        Language.EN: "What is your current marital status — unmarried, married, or widowed?",
+        Language.HI: "Aapki vartaman vaivahik sthiti kya hai — avivahit, vivahit, ya vidhwa?",
+        Language.BN: "Apnar bortoman boibahik obostha ki — obibahito, bibahito, naki bidhoba?",
+    },
+    "first_marriage": {
+        Language.EN: "Is this the applicant's first marriage?",
+        Language.HI: "Kya yeh aavedika ki pehli shaadi hai?",
+        Language.BN: "Eti ki abedonkarir prothom bibaho?",
+    },
+    "groom_age": {
+        Language.EN: "How old is the prospective groom?",
+        Language.HI: "Hone wale dulhe ki umar kitni hai?",
+        Language.BN: "Hobu patrer boyosh koto?",
+    },
+    "residency_years": {
+        Language.EN: "For how many years have you been residing in West Bengal?",
+        Language.HI: "Aap kitne saalon se Paschim Bangal mein reh rahe hain?",
+        Language.BN: "Apni koto bochor dhore Poshchimbange boshobash korchen?",
+    },
+
+    # --- Education & Employment (Yuvasree) ---
+    "education_level": {
+        Language.EN: "What is the highest class or education level you have passed?",
+        Language.HI: "Aapne kis kaksha ya shiksha star tak padhai poori ki hai?",
+        Language.BN: "Apni kon shreni ba shikhagoto jogyota porjonto pash korechen?",
+    },
+    "employment_bank_enrolled": {
+        Language.EN: "Are you enrolled with the West Bengal Employment Bank?",
+        Language.HI: "Kya aap Paschim Bangal Employment Bank mein panjikrit hain?",
+        Language.BN: "Apni ki Poshchimbango Employment Bank-e nibondhito?",
+    },
+    "prior_govt_self_employment_assistance": {
+        Language.EN: "Have you previously received any government loan or financial assistance for self-employment?",
+        Language.HI: "Kya aapko pehle swarozgar ke liye kisi sarkari yojana se loan ya aarthik sahayata mili hai?",
+        Language.BN: "Apni ki age shoniyukter jonno kono sorkari rin ba arthik shohayota peyechen?",
+    },
+    "family_member_receiving_yuvasree": {
+        Language.EN: "Is anyone else in your family already receiving Yuvasree assistance?",
+        Language.HI: "Kya aapke parivar mein koi aur pehle se Yuvasree sahayata prapt kar raha hai?",
+        Language.BN: "Apnar poribarer onno keu ki itimodhyei Yuvasree shohayota pacchen?",
+    },
+
+    # --- West Bengal Welfare (Lakshmir Bhandar) ---
+    "swasthya_sathi_enrolled": {
+        Language.EN: "Is your family enrolled under the Swasthya Sathi scheme?",
+        Language.HI: "Kya aapka parivar Swasthya Sathi yojana mein panjikrit hai?",
+        Language.BN: "Apnar poribar ki Swasthya Sathi prokolpe nothibhukto?",
+    },
+    "govt_employee_or_pensioner": {
+        Language.EN: "Are you a regular government employee, PSU or local-body employee, or receiving a government pension?",
+        Language.HI: "Kya aap niyamit sarkari karmchari, PSU ya sthaniya nikay karmchari hain, ya sarkari pension prapt kar rahe hain?",
+        Language.BN: "Apni ki niyomito sorkari kormochari, PSU ba sthaniyo shongsthar kormi, naki sorkari pension pan?",
+    },
+
+    # --- Agriculture & Exclusions (PM-KISAN) ---
+    "owns_cultivable_land": {
+        Language.EN: "Does your family own cultivable agricultural land?",
+        Language.HI: "Kya aapke parivar ke paas kheti yogya zameen hai?",
+        Language.BN: "Apnar poribarer ki chashjogyo krishi jomi ache?",
+    },
+    "institutional_landholder": {
+        Language.EN: "Is the land held under an institution or trust rather than an individual farmer family?",
+        Language.HI: "Kya yeh zameen kisi kisan parivar ke bajay kisi sanstha ya trust ke naam par hai?",
+        Language.BN: "Jomiti ki kono bektigoto krishok poribarer bodole kono shongstha ba trust-er name?",
+    },
+    "constitutional_or_elected_office_holder": {
+        Language.EN: "Are you or any family member a former or current holder of a constitutional post or elected public office?",
+        Language.HI: "Kya aap ya aapke parivar ka koi sadasya purva ya vartaman mein kisi samvaidhanik ya nirvachit pad par hai?",
+        Language.BN: "Apni ba apnar poribarer keu ki praktan ba bortoman shongbidhanik ba nirbachito pode achen?",
+    },
+    "govt_employee_excluding_group_d": {
+        Language.EN: "Are you or any family member a serving or retired government employee, other than Group D or multi-tasking staff?",
+        Language.HI: "Kya aap ya aapke parivar ka koi sadasya Group D ya MTS ko chhodkar karyarat ya sevanivritta sarkari karmchari hai?",
+        Language.BN: "Apni ba apnar poribarer keu ki Group D ba MTS bade kormoroto ba oboshorprapto sorkari kormochari?",
+    },
+    "monthly_pension_10k_or_more_excluding_group_d": {
+        Language.EN: "Does anyone in your family receive a monthly pension of 10,000 rupees or more, excluding Group D staff?",
+        Language.HI: "Kya aapke parivar mein Group D ko chhodkar kisi ko 10,000 rupaye ya usse adhik masik pension milti hai?",
+        Language.BN: "Apnar poribare Group D bade keu ki mashe 10,000 taka ba tar beshi pension pan?",
+    },
+    "paid_income_tax_last_year": {
+        Language.EN: "Did anyone in your family pay income tax in the last assessment year?",
+        Language.HI: "Kya aapke parivar mein kisi ne pichhle kar varsh mein aaykar ka bhugtan kiya tha?",
+        Language.BN: "Goto kor bochore apnar poribarer keu ki aykor diyechen?",
+    },
+    "registered_practicing_professional": {
+        Language.EN: "Is anyone in your family a registered practicing doctor, engineer, lawyer, chartered accountant, or architect?",
+        Language.HI: "Kya aapke parivar mein koi panjikrit aur karyarat doctor, engineer, vakeel, CA ya architect hai?",
+        Language.BN: "Apnar poribare ki keu nibondhito o kormoroto daktar, engineer, ainjibi, CA ba architect?",
+    },
+    "family_member_receiving_pm_kisan": {
+        Language.EN: "Is another member of your family already receiving PM-KISAN benefits?",
+        Language.HI: "Kya aapke parivar ka koi anya sadasya pehle se PM-KISAN ka laabh le raha hai?",
+        Language.BN: "Apnar poribarer onno keu ki itimodhyei PM-KISAN shubidha pacchen?",
+    },
+
+    # --- Insurance & Pension (PMSBY, PMJJBY, APY) ---
+    "has_participating_savings_account": {
+        Language.EN: "Do you have an active individual savings passbook in a participating bank or post office?",
+        Language.HI: "Kya aapke paas kisi sahabhagi bank ya dakghar mein sakriya vyaktigat bachat passbook hai?",
+        Language.BN: "Apnar ki kono ongshogrohonkari bank ba post office-e shokriyo bektigoto savings passbook ache?",
+    },
+    "institutional_account_holder": {
+        Language.EN: "Is this an institutional or organisational account rather than an individual one?",
+        Language.HI: "Kya yeh vyaktigat ke bajay kisi sanstha ya sangathan ka account hai?",
+        Language.BN: "Eti ki bektigoto account-er bodole kono shongstha ba protisthaner account?",
+    },
+    "consents_to_auto_debit": {
+        Language.EN: "Do you agree to allow automatic deduction of the scheme contribution from your savings balance?",
+        Language.HI: "Kya aap apni bachat rashi se yojana ke premium ya anshdan ki automatic katauti ke liye sehmat hain?",
+        Language.BN: "Apni ki apnar shonchoy theke prokolper kisti shoyongkriyobhabe kete neowar shommoti dicchen?",
+    },
+    "already_enrolled_pmsby_other_account": {
+        Language.EN: "Are you already enrolled in PMSBY through another bank or post office?",
+        Language.HI: "Kya aap pehle se kisi anya bank ya dakghar ke madhyam se PMSBY mein panjikrit hain?",
+        Language.BN: "Apni ki itimodhyei onno kono bank ba post office-er madhyome PMSBY-te nothibhukto?",
+    },
+    "already_enrolled_pmjjby_other_account": {
+        Language.EN: "Are you already enrolled in PMJJBY through another bank or post office?",
+        Language.HI: "Kya aap pehle se kisi anya bank ya dakghar ke madhyam se PMJJBY mein panjikrit hain?",
+        Language.BN: "Apni ki itimodhyei onno kono bank ba post office-er madhyome PMJJBY-te nothibhukto?",
+    },
+    "is_or_was_income_tax_payer": {
+        Language.EN: "Are you currently, or have you ever been, an income-tax payer?",
+        Language.HI: "Kya aap vartaman mein aaykar data hain ya kabhi rahe hain?",
+        Language.BN: "Apni ki bortomane aykordata ba kokhono aykor diyechen?",
+    },
+    "already_enrolled_apy": {
+        Language.EN: "Are you already enrolled in Atal Pension Yojana?",
+        Language.HI: "Kya aap pehle se Atal Pension Yojana mein panjikrit hain?",
+        Language.BN: "Apni ki itimodhyei Atal Pension Yojana-y nothibhukto?",
+    },
+
+    # --- Girl Child Savings (Sukanya Samriddhi Yojana) ---
+    "is_resident_indian_citizen": {
+        Language.EN: "Is the girl child a resident Indian citizen?",
+        Language.HI: "Kya balika Bharat ki nivasi nagrik hai?",
+        Language.BN: "Konya shishuti ki Bharoter nibashi nagorik?",
+    },
+    "opened_by_parent_or_legal_guardian": {
+        Language.EN: "Is the application being made by a parent or legal guardian?",
+        Language.HI: "Kya yeh aavedan mata-pita ya kanooni abhibhavak dwara kiya ja raha hai?",
+        Language.BN: "Ei abedonti ki ma-baba ba aini obhibhaboker madhyome kora hocche?",
+    },
+    "already_has_ssy_account": {
+        Language.EN: "Does this girl child already have a Sukanya Samriddhi Yojana account?",
+        Language.HI: "Kya is balika ka pehle se Sukanya Samriddhi Yojana account hai?",
+        Language.BN: "Ei konya shishur name ki itimodhyei Sukanya Samriddhi Yojana account ache?",
+    },
+    "family_ssy_account_count": {
+        Language.EN: "How many Sukanya Samriddhi Yojana accounts are already open in your family?",
+        Language.HI: "Aapke parivar mein pehle se kitne Sukanya Samriddhi Yojana account khule hain?",
+        Language.BN: "Apnar poribare itimodhyei kototi Sukanya Samriddhi Yojana account khola ache?",
+    },
+    "is_twin_or_triplet_birth_order": {
+        Language.EN: "Are the girl children twins or triplets from the same or second birth?",
+        Language.HI: "Kya balikaen judwa ya teen ek saath janmi betiyan hain?",
+        Language.BN: "Konya shishuti ki jomoj ba ekshathe jonmano tin shontaner ekjon?",
+    },
+
+    # --- Health Insurance (Ayushman Bharat PM-JAY) ---
+    "listed_in_secc_2011_or_pmjay": {
+        Language.EN: "Is your family listed in the SECC 2011 or PM-JAY beneficiary database?",
+        Language.HI: "Kya aapka parivar SECC 2011 ya PM-JAY labharthi suchi mein shamil hai?",
+        Language.BN: "Apnar poribar ki SECC 2011 ba PM-JAY shubidhabhogi talikay ache?",
+    },
+    "is_asha_or_anganwadi_worker": {
+        Language.EN: "Are you an ASHA worker, Anganwadi worker, or Anganwadi helper?",
+        Language.HI: "Kya aap ASHA karyakarta, Anganwadi karyakarta ya Anganwadi sahayika hain?",
+        Language.BN: "Apni ki ASHA kormi, Anganwadi kormi ba Anganwadi shohayika?",
+    },
+    "is_pmjay_auto_included_category": {
+        Language.EN: "Does your household fall under an automatically included category such as destitute, manual scavenger, primitive tribal group, or legally released bonded labour?",
+        Language.HI: "Kya aapka parivar swatah shamil shreni jaise nirashrit, hath se maila dhone wale, aadim janjatiya samuh, ya mukt bandhua mazdoor mein aata hai?",
+        Language.BN: "Apnar poribar ki shoyongkriyobhabe ontorbhukto shrenir (jemon nihshyo, adim upojati ba mukto bandha shromik) modhye pore?",
+    },
+    "enrolled_in_cghs_echs_or_capf": {
+        Language.EN: "Are you currently enrolled in CGHS, ECHS, or Ayushman CAPF health coverage?",
+        Language.HI: "Kya aap vartaman mein CGHS, ECHS ya Ayushman CAPF swasthya yojana mein shamil hain?",
+        Language.BN: "Apni ki bortomane CGHS, ECHS ba Ayushman CAPF shwasthyo prokolpe nothibhukto?",
     },
 }
 
