@@ -107,6 +107,9 @@ def test_or_and_not_logic():
     res_fail = evaluate("test_scheme", {"bpl_card": True, "student": True}, reg)
     assert res_fail["verdict"] == "appears_ineligible"
 
+    assert res["exclusions"] == []
+
+
 
 def test_unverified_scheme_returns_undetermined():
     reg = _make_scheme(

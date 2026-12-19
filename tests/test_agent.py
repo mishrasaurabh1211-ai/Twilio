@@ -18,7 +18,7 @@ def test_dialogue_happy_path_and_consented_sms():
 
     # 1. Discover scheme -> asks first missing field (age)
     t1 = ctrl.handle_turn(session, "I am looking for a student grant")
-    assert "demo_scheme_v1" in session.candidate_scheme_ids
+    assert session.candidate_scheme_ids[0] == "demo_scheme_v1"
     assert session.stage == DialogueStage.COLLECTING
     assert "age" in t1.chunks[0].text.lower()
     assert t1.proposed_action == "none"
