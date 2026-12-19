@@ -2,6 +2,9 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi.testclient import TestClient
+import pytest
+from starlette.websockets import WebSocketDisconnect
+from twilio.request_validator import RequestValidator
 
 from app.config import Settings
 from app.main import create_app
@@ -104,3 +107,26 @@ def test_setup_is_required_before_prompt(voice_settings: Settings) -> None:
             message = websocket.receive()
     assert message["type"] == "websocket.close"
     assert message["code"] == 1003
+
+
+def test_websocket_signature_is_required_and_validated() -> None:
+    secure = Settings(
+        environment="test",
+        public_base_url="https://voice.example.test",
+        twilio_auth_token="test-token",
+        validate_signatures=True,
+    )
+    app = create_app(settings=secure)
+    with TestClient(app) as client:
+        with pytest.raises(WebSocketDisconnect) as rejected:
+            with client.websocket_connect("/voice/relay"):
+                pass
+        assert rejected.value.code == 1008
+
+        signature = RequestValidator("test-token").compute_signature(
+            "wss://voice.example.test/voice/relay", {}
+        )
+        with client.websocket_connect(
+            "/voice/relay", headers={"X-Twilio-Signature": signature}
+        ) as websocket:
+            websocket.send_json({"type": "setup", "callSid": "CA-signed"})
