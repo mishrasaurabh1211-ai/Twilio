@@ -54,8 +54,9 @@ def _eval_node(
     traces: List[Dict[str, Any]],
     missing_fields: Set[str],
     exclusions: List[str],
+    *,
+    track_exclusions: bool = True,
 ) -> TriBool:
-    """Recursively evaluate a RuleNode (AtomicRule or RuleGroup)."""
     if isinstance(node, AtomicRule):
         actual = profile.get(node.field)
         result = _compare(actual, node.op, node.value)
@@ -74,14 +75,16 @@ def _eval_node(
                 "evidence_ref": node.evidence_ref,
             }
         )
-        if result == "F":
+        if result == "F" and track_exclusions:
             exclusions.append(node.id)
         return result
 
-    # RuleGroup: all / any / not
     if node.all is not None:
         results = [
-            _eval_node(child, profile, traces, missing_fields, exclusions)
+            _eval_node(
+                child, profile, traces, missing_fields, exclusions,
+                track_exclusions=track_exclusions,
+            )
             for child in node.all
         ]
         if any(r == "F" for r in results):
@@ -92,7 +95,10 @@ def _eval_node(
 
     if node.any is not None:
         results = [
-            _eval_node(child, profile, traces, missing_fields, exclusions)
+            _eval_node(
+                child, profile, traces, missing_fields, exclusions,
+                track_exclusions=False,
+            )
             for child in node.any
         ]
         if any(r == "T" for r in results):
@@ -102,7 +108,10 @@ def _eval_node(
         return "U"
 
     if node.not_ is not None:
-        child_res = _eval_node(node.not_, profile, traces, missing_fields, exclusions)
+        child_res = _eval_node(
+            node.not_, profile, traces, missing_fields, exclusions,
+            track_exclusions=False,
+        )
         if child_res == "T":
             return "F"
         if child_res == "F":
@@ -110,6 +119,7 @@ def _eval_node(
         return "U"
 
     return "U"
+
 
 
 def evaluate(
