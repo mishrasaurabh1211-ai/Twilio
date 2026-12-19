@@ -1,0 +1,90 @@
+{
+  "id": "rupashree_prakalpa_v1",
+  "version": "1",
+  "jurisdiction": "west_bengal",
+  "category": "welfare",
+  "localized_names": {
+    "en": "Rupashree Prakalpa",
+    "bn": "রূপশ্রী প্রকল্প",
+    "hi": "रूपश्री प्रकल्प"
+  },
+  "aliases": [
+    "rupashree",
+    "rupashree prakalpa",
+    "west bengal marriage grant",
+    "wb 25000 marriage scheme"
+  ],
+  "benefits_summary": "One-time financial grant of ₹25,000 for the first marriage of adult unmarried women (18+) from economically weaker families in West Bengal (annual family income ≤ ₹1,50,000).",
+  "verification_status": "verified",
+  "application_status": "open",
+  "deadline": null,
+  "eligibility": {
+    "all": [
+      {
+        "id": "r1_state",
+        "field": "state",
+        "op": "eq",
+        "value": "west_bengal",
+        "evidence_ref": "myscheme-rupashree"
+      },
+      {
+        "id": "r2_gender",
+        "field": "gender",
+        "op": "eq",
+        "value": "female",
+        "evidence_ref": "myscheme-rupashree"
+      },
+      {
+        "id": "r3_age_min",
+        "field": "age",
+        "op": "gte",
+        "value": 18,
+        "evidence_ref": "myscheme-rupashree"
+      },
+      {
+        "id": "r4_income_cap",
+        "field": "annual_family_income",
+        "op": "lte",
+        "value": 150000,
+        "evidence_ref": "myscheme-rupashree"
+      }
+    ]
+  },
+  "documents": {
+    "mandatory": [
+      "Proof of applicant's age (birth certificate / Madhyamik admit card / voter ID / passport)",
+      "Self-declaration of unmarried status and first marriage",
+      "Proof of family annual income (≤ ₹1,50,000)",
+      "Proof of West Bengal residence (born in WB, 5+ years resident, or parents permanent WB residents)",
+      "Active sole bank account passbook copy (with IFSC)",
+      "Proof of marriage (invitation card, marriage registration certificate, or self-declaration)",
+      "Proof of prospective groom's age (21+ years)"
+    ],
+    "optional": [
+      "Color passport-size photographs of applicant and prospective groom"
+    ]
+  },
+  "application_link": "https://www.myscheme.gov.in/schemes/wbrupashree",
+  "offline_steps": [
+    {
+      "office_type": "Block Development Office (BDO) / Sub-Divisional Office (SDO) / Municipal Corporation",
+      "jurisdiction": "West Bengal",
+      "procedure": "Collect the Rupashree Prakalpa application form free of cost, attach all mandatory documents, and submit it at least 30 days (and no more than 60 days) before the proposed marriage date."
+    }
+  ],
+  "sources": [
+    {
+      "ref_id": "myscheme-rupashree",
+      "title": "Rupashree Prakalpa - myScheme",
+      "url": "https://www.myscheme.gov.in/schemes/wbrupashree",
+      "section_or_page": "Eligibility & Documents Required"
+    },
+    {
+      "ref_id": "wb-rupashree-criteria",
+      "title": "Rupashree Prakalpa Criteria Reference",
+      "url": "https://www.myhmc.in/rupashree-criteria/",
+      "section_or_page": "Eligibility Conditions"
+    }
+  ],
+  "last_verified": "2026-12-19"
+}

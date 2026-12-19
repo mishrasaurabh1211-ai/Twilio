@@ -1,0 +1,82 @@
+{
+  "id": "yuvasree_prakalpa_v1",
+  "version": "1",
+  "jurisdiction": "west_bengal",
+  "category": "livelihood",
+  "localized_names": {
+    "en": "Yuvasree Prakalpa",
+    "bn": "যুবশ্রী প্রকল্প",
+    "hi": "युवश्री प्रकल्प"
+  },
+  "aliases": [
+    "yuvasree",
+    "yuvasree prakalpa",
+    "wb unemployment allowance",
+    "employment bank allowance"
+  ],
+  "benefits_summary": "Financial assistance of ₹1,500 per month for enrolled unemployed West Bengal residents (ages 18–45, Class 8 pass or above) registered with Employment Bank.",
+  "verification_status": "verified",
+  "application_status": "open",
+  "deadline": null,
+  "eligibility": {
+    "all": [
+      {
+        "id": "r1_state",
+        "field": "state",
+        "op": "eq",
+        "value": "west_bengal",
+        "evidence_ref": "wb-employmentbank-yuvasree"
+      },
+      {
+        "id": "r2_age_min",
+        "field": "age",
+        "op": "gte",
+        "value": 18,
+        "evidence_ref": "wb-employmentbank-yuvasree"
+      },
+      {
+        "id": "r3_age_max",
+        "field": "age",
+        "op": "lte",
+        "value": 45,
+        "evidence_ref": "wb-employmentbank-yuvasree"
+      }
+    ]
+  },
+  "documents": {
+    "mandatory": [
+      "Employment Bank enrollment number / acknowledgement",
+      "Proof of West Bengal residence",
+      "Age proof (birth certificate / Madhyamik admit card)",
+      "Educational qualification certificate (Class 8 pass or above)",
+      "Bank passbook copy (active account in applicant's name)"
+    ],
+    "optional": [
+      "Caste certificate (SC/ST/OBC, if applicable)",
+      "Disability certificate (if applicable)"
+    ]
+  },
+  "application_link": "https://employmentbankwb.gov.in/yuvasree.php",
+  "offline_steps": [
+    {
+      "office_type": "District Employment Exchange (West Bengal)",
+      "jurisdiction": "West Bengal",
+      "procedure": "Submit the signed Employment Bank enrollment acknowledgement and supporting documents for verification after registering online on the Employment Bank portal."
+    }
+  ],
+  "sources": [
+    {
+      "ref_id": "wb-employmentbank-yuvasree",
+      "title": "Yuvasree Scheme - Employment Bank West Bengal",
+      "url": "https://employmentbankwb.gov.in/yuvasree.php",
+      "section_or_page": "Eligibility & Guidelines"
+    },
+    {
+      "ref_id": "myscheme-yuvasree",
+      "title": "Yuvasree Prakalpa - myScheme",
+      "url": "https://www.myscheme.gov.in/schemes/yuvasree",
+      "section_or_page": "Eligibility & Documents Required"
+    }
+  ],
+  "last_verified": "2026-12-19"
+}
