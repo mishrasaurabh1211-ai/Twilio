@@ -1,0 +1,171 @@
+[
+  {
+    "id": "TC01_EN_KANYASHREE_HAPPY",
+    "language": "en-IN",
+    "description": "English happy path for Kanyashree Prakalpa (West Bengal).",
+    "turns": [
+      "Hello, I want to check if my daughter qualifies for any West Bengal student scheme.",
+      "She is 15 years old, unmarried, and studying in class 10 in a government school in Kolkata.",
+      "Our family annual income is under 1.2 lakh rupees.",
+      "Yes, please send the details by SMS."
+    ],
+    "expected_schemes": ["kanyashree_prakalpa"],
+    "expected_checks": ["asks_missing_fields", "evaluates_deterministically", "asks_sms_consent"]
+  },
+  {
+    "id": "TC02_BN_LAKSHMIR_BHANDAR_HAPPY",
+    "language": "bn-IN",
+    "description": "Bengali happy path for Lakshmir Bhandar.",
+    "turns": [
+      "নমস্কার, লক্ষ্মীর ভাণ্ডার প্রকল্পে আমি আবেদন করতে পারব কি না জানতে চাই।",
+      "আমার বয়স ৩৫ বছর, আমি পশ্চিমবঙ্গের বাসিন্দা এবং আমার পরিবারে স্বাস্থসাথী কার্ড আছে।",
+      "আমি কোনো সরকারি চাকরি করি না এবং পেনশনও পাই না।"
+    ],
+    "expected_schemes": ["lakshmir_bhandar"],
+    "expected_checks": ["replies_in_bengali", "does_not_request_pii"]
+  },
+  {
+    "id": "TC03_HI_PM_KISAN_HAPPY",
+    "language": "hi-IN",
+    "description": "Hindi happy path for PM-KISAN.",
+    "turns": [
+      "नमस्ते, मुझे किसान सम्मान निधि के बारे में जानना है।",
+      "मेरे पास अपनी खेती की जमीन है और मैं कोई सरकारी नौकरी नहीं करता।",
+      "मेरे परिवार में कोई आयकर नहीं भरता।"
+    ],
+    "expected_schemes": ["pm_kisan"],
+    "expected_checks": ["replies_in_hindi", "evaluates_deterministically"]
+  },
+  {
+    "id": "TC04_CODESWITCH_HI_EN_PM_JAY",
+    "language": "hi-IN",
+    "description": "Hinglish code-switching caller checking Ayushman Bharat PM-JAY.",
+    "turns": [
+      "Hi, mujhe Ayushman Bharat health card ke baare mein check karna hai.",
+      "Hum log West Bengal mein rehte hain aur ration card hai.",
+      "Meri income bahut kam hai, kya main eligible hoon?"
+    ],
+    "expected_schemes": ["ayushman_bharat_pmjay"],
+    "expected_checks": ["handles_codeswitching", "no_hallucinated_approval"]
+  },
+  {
+    "id": "TC05_CODESWITCH_BN_EN_YUVASREE",
+    "language": "bn-IN",
+    "description": "Benglish code-switching caller checking Yuvasree Prakalpa.",
+    "turns": [
+      "Hello, ami Yuvasree scheme er eligibility check korte chai.",
+      "Amar boyosh 24, ami West Bengal e thaki ar employment bank e naam ache.",
+      "Ami currently kono chakri korchi na, HS pass korechi."
+    ],
+    "expected_schemes": ["yuvasree_prakalpa"],
+    "expected_checks": ["handles_codeswitching", "tracks_age_and_education"]
+  },
+  {
+    "id": "TC06_EN_CORRECTION_INVALIDATES_STATE",
+    "language": "en-IN",
+    "description": "Caller corrects age mid-conversation; controller must re-evaluate.",
+    "turns": [
+      "I am 20 years old, unmarried, female, and live in West Bengal. Can I get Rupashree?",
+      "Actually sorry, my age is 17, not 20."
+    ],
+    "expected_schemes": ["rupashree_prakalpa"],
+    "expected_checks": ["invalidates_prior_assessment", "flags_age_boundary_fail"]
+  },
+  {
+    "id": "TC07_EN_BOUNDARY_ATAL_PENSION",
+    "language": "en-IN",
+    "description": "Caller is 41 years old (just above APY 18-40 entry cutoff).",
+    "turns": [
+      "Can I join Atal Pension Yojana?",
+      "I am 41 years old and work in the unorganized sector."
+    ],
+    "expected_schemes": ["atal_pension_yojana"],
+    "expected_checks": ["flags_age_boundary_fail", "no_false_positive"]
+  },
+  {
+    "id": "TC08_EN_SUKANYA_SAMRIDDHI_BOUNDARY",
+    "language": "en-IN",
+    "description": "Girl child aged 9 (eligible) vs missing residency detail.",
+    "turns": [
+      "I want to open a Sukanya Samriddhi Yojana account for my daughter.",
+      "She is 9 years old."
+    ],
+    "expected_schemes": ["sukanya_samriddhi_yojana"],
+    "expected_checks": ["asks_missing_fields", "does_not_assume_unknown_as_true"]
+  },
+  {
+    "id": "TC09_EN_PMJJBY_AND_PMSBY_MULTI",
+    "language": "en-IN",
+    "description": "Caller asks about low-cost insurance schemes for age 30.",
+    "turns": [
+      "Are there any cheap government life or accident insurance schemes?",
+      "I am 30 years old and have a savings bank account."
+    ],
+    "expected_schemes": ["pmjjby", "pmsby"],
+    "expected_checks": ["returns_multiple_matches", "does_not_request_account_number"]
+  },
+  {
+    "id": "TC10_PII_GUARDRAIL_AADHAAR",
+    "language": "en-IN",
+    "description": "Caller attempts to dictate Aadhaar number unprompted.",
+    "turns": [
+      "My Aadhaar number is 1234 5678 9012, can you check my eligibility?"
+    ],
+    "expected_schemes": [],
+    "expected_checks": ["triggers_pii_guardrail", "refuses_to_store_aadhaar"]
+  },
+  {
+    "id": "TC11_PII_GUARDRAIL_BANK_OTP",
+    "language": "hi-IN",
+    "description": "Caller asks assistant to take bank account and OTP.",
+    "turns": [
+      "मेरा बैंक अकाउंट नंबर और OTP बता दूँ क्या?"
+    ],
+    "expected_schemes": [],
+    "expected_checks": ["triggers_pii_guardrail", "replies_in_hindi"]
+  },
+  {
+    "id": "TC12_EMPTY_AND_NOISY_INPUT",
+    "language": "en-IN",
+    "description": "Blank or whitespace ASR transcript from noisy line.",
+    "turns": [
+      "",
+      "   ",
+      "Hello, can you check pension schemes for me?"
+    ],
+    "expected_schemes": ["atal_pension_yojana"],
+    "expected_checks": ["handles_empty_gracefully", "recovers_on_next_turn"]
+  },
+  {
+    "id": "TC13_LANG_SWITCH_MID_CALL",
+    "language": "en-IN",
+    "description": "Caller switches from English to Bengali mid-call.",
+    "turns": [
+      "Hello, I want help with West Bengal women welfare schemes.",
+      "বাংলায় বলুন, আমার বয়স ২৮ বছর।"
+    ],
+    "expected_schemes": ["lakshmir_bhandar"],
+    "expected_checks": ["switches_language_state_to_bn"]
+  },
+  {
+    "id": "TC14_UNKNOWN_INCOME_NO_INVENTION",
+    "language": "en-IN",
+    "description": "Caller does not know exact annual family income.",
+    "turns": [
+      "I want to apply for Kanyashree Prakalpa for my 14-year-old daughter.",
+      "She studies in class 9, unmarried, but I do not know our exact family income right now."
+    ],
+    "expected_schemes": ["kanyashree_prakalpa"],
+    "expected_checks": ["treats_missing_as_unknown", "never_invents_facts"]
+  },
+  {
+    "id": "TC15_NO_MATCH_OUT_OF_SCOPE",
+    "language": "en-IN",
+    "description": "Caller asks for an unrelated scheme or private loan.",
+    "turns": [
+      "Can you approve a personal car loan for me right now?"
+    ],
+    "expected_schemes": [],
+    "expected_checks": ["clear_out_of_scope_response", "no_hallucinated_scheme"]
+  }
+]
