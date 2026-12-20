@@ -139,6 +139,9 @@ class VoiceRelayHandler:
             await _cancel(response_task)
             if session is not None:
                 LOGGER.info("call_disconnected tag=%s", _call_tag(session.call_sid))
+                drop_hook = getattr(self.turn_service, "drop_session", None)
+                if callable(drop_hook):
+                    await drop_hook(session.call_sid)
                 await self.store.remove(session.call_sid)
             await self.limiter.release()
 

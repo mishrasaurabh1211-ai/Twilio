@@ -16,6 +16,31 @@ from app.turns import EchoTurnService, TurnService
 from app.voice.handler import VoiceRelayHandler
 from app.voice.twiml import build_inbound_twiml
 
+LOGGER = logging.getLogger(__name__)
+
+
+def _build_default_turn_service() -> tuple[TurnService, str]:
+    """Select M2TurnService when USE_M2_AGENT=true, otherwise fall back to EchoTurnService."""
+    use_m2 = os.getenv("USE_M2_AGENT", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if not use_m2:
+        return EchoTurnService(), "echo"
+
+    try:
+        from app.agent.controller import HaqMeraController  # noqa: PLC0415
+        from app.agent.turn_adapter import M2TurnService  # noqa: PLC0415
+
+        return M2TurnService(controller=HaqMeraController()), "agent"
+    except Exception:
+        LOGGER.exception(
+            "Failed to initialize M2TurnService; falling back to EchoTurnService"
+        )
+        return EchoTurnService(), "echo"
+
 
 def create_app(
     *, settings: Settings | None = None, turn_service: TurnService | None = None
@@ -29,6 +54,12 @@ def create_app(
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
+    if turn_service is not None:
+        active_turn_service: TurnService = turn_service
+        mode = "echo" if isinstance(turn_service, EchoTurnService) else "agent"
+    else:
+        active_turn_service, mode = _build_default_turn_service()
+
     app = FastAPI(
         title="Haq Mera AI Voice Transport",
         version="0.1.0",
@@ -41,11 +72,12 @@ def create_app(
         settings=active_settings,
         store=store,
         limiter=limiter,
-        turn_service=turn_service or EchoTurnService(),
+        turn_service=active_turn_service,
     )
     app.state.settings = active_settings
     app.state.session_store = store
     app.state.relay = relay
+    app.state.mode = mode
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -59,7 +91,7 @@ def create_app(
             status_code=status_code,
             content={
                 "status": "not_ready" if errors else "ready",
-                "mode": "echo" if turn_service is None else "agent",
+                "mode": mode,
                 "signature_validation": active_settings.validate_signatures,
                 "active_sessions": await store.count(),
                 "errors": errors,
