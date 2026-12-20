@@ -1,3 +1,4 @@
+from datetime import date, datetime, timedelta, timezone
 
 from app.contracts import ActionPlanResult, Language
 
@@ -71,9 +72,69 @@ TRANSLATIONS = {
 DEFAULT_DISCLAIMER = TRANSLATIONS[Language.EN]["disclaimer"]
 
 
+
+SAFETY = {
+    Language.EN: {
+        "confirm": "Confirm current requirements before applying.",
+        "closed": "Applications are recorded as closed. Do not apply now.",
+        "unknown": "Confirm application availability before applying.",
+        "expired": "The recorded deadline has passed. Confirm a new deadline before applying.",
+        "invalid": "The recorded deadline is unclear. Confirm it before applying.",
+        "mandatory": "Required documents for reference",
+        "optional": "Optional documents for reference",
+        "link": "Website for reference",
+    },
+    Language.HI: {
+        "confirm": "आवेदन से पहले वर्तमान आवश्यकताओं की पुष्टि करें।",
+        "closed": "रिकॉर्ड के अनुसार आवेदन बंद हैं। अभी आवेदन न करें।",
+        "unknown": "आवेदन से पहले उसकी उपलब्धता की पुष्टि करें।",
+        "expired": "दर्ज अंतिम तिथि बीत चुकी है। आवेदन से पहले नई तिथि की पुष्टि करें।",
+        "invalid": "दर्ज अंतिम तिथि स्पष्ट नहीं है। आवेदन से पहले पुष्टि करें।",
+        "mandatory": "संदर्भ के लिए आवश्यक दस्तावेज़",
+        "optional": "संदर्भ के लिए वैकल्पिक दस्तावेज़",
+        "link": "संदर्भ के लिए वेबसाइट",
+    },
+    Language.BN: {
+        "confirm": "আবেদনের আগে বর্তমান প্রয়োজনীয়তা যাচাই করুন।",
+        "closed": "নথি অনুযায়ী আবেদন বন্ধ। এখন আবেদন করবেন না।",
+        "unknown": "আবেদনের আগে আবেদন গ্রহণ করা হচ্ছে কি না যাচাই করুন।",
+        "expired": "নথিভুক্ত শেষ তারিখ পেরিয়ে গেছে। আবেদনের আগে নতুন তারিখ যাচাই করুন।",
+        "invalid": "নথিভুক্ত শেষ তারিখ স্পষ্ট নয়। আবেদনের আগে যাচাই করুন।",
+        "mandatory": "তথ্যসূত্র হিসেবে প্রয়োজনীয় নথি",
+        "optional": "তথ্যসূত্র হিসেবে ঐচ্ছিক নথি",
+        "link": "তথ্যসূত্র হিসেবে ওয়েবসাইট",
+    },
+}
+
+
+COMPACT_LABELS = {
+    Language.EN: {"intro": "Potential eligibility:", "status": "Status", "mandatory": "Required docs", "link": "Apply link", "offline": "Offline", "reference_docs": "Required docs (reference)", "reference_link": "Reference website", "omitted": "Check optional/conditional docs."},
+    Language.HI: {"intro": "संभावित पात्रता:", "status": "स्थिति", "mandatory": "ज़रूरी दस्तावेज़", "link": "आवेदन लिंक", "offline": "ऑफलाइन", "reference_docs": "संदर्भ: ज़रूरी दस्तावेज़", "reference_link": "संदर्भ वेबसाइट", "omitted": "वैकल्पिक/सशर्त दस्तावेज़ जाँचें।"},
+    Language.BN: {"intro": "সম্ভাব্য যোগ্যতা:", "status": "অবস্থা", "mandatory": "প্রয়োজনীয় নথি", "link": "আবেদন লিঙ্ক", "offline": "অফলাইন", "reference_docs": "তথ্যসূত্র: প্রয়োজনীয় নথি", "reference_link": "তথ্যসূত্র: ওয়েবসাইট", "omitted": "ঐচ্ছিক/শর্তসাপেক্ষ নথি যাচাই করুন।"},
+}
+
+
+def _application_condition(scheme, as_of: date) -> str:
+    if scheme.application_status in {"closed", "unknown"}:
+        return scheme.application_status
+    if scheme.deadline:
+        try:
+            deadline = date.fromisoformat(scheme.deadline)
+            if deadline.isoformat() != scheme.deadline:
+                return "invalid"
+        except ValueError:
+            return "invalid"
+        if deadline < as_of:
+            return "expired"
+    return "confirm"
+
+
 def format_sms(
     plan: ActionPlanResult,
-    language: Language = Language.EN
+    language: Language = Language.EN,
+    *,
+    as_of: date | None = None,
+    compact: bool = False
 ) -> str:
     """Convert an actionable scheme plan into localized SMS text."""
 
@@ -86,7 +147,15 @@ def format_sms(
     if not plan.actionable_schemes:
         raise ValueError("No actionable schemes available.")
 
+    if as_of is None:
+        as_of = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+
     labels = TRANSLATIONS[language]
+    safety = SAFETY[language]
+    if compact:
+        labels = {**labels, **COMPACT_LABELS[language]}
+        safety = {**safety, "mandatory": labels["reference_docs"],
+                  "link": labels["reference_link"]}
     lang_code = labels["code"]
 
     lines = [
@@ -102,7 +171,8 @@ def format_sms(
             or scheme.scheme_id
         )
 
-        lines.append("")
+        if not compact:
+            lines.append("")
         lines.append(f"{index}. {name}")
 
         status = labels["statuses"][scheme.application_status]
@@ -113,20 +183,27 @@ def format_sms(
                 f"{labels['deadline']}: {scheme.deadline}"
             )
 
+        condition = _application_condition(scheme, as_of)
+        active = condition == "confirm"
+        lines.append(safety[condition])
+        field_labels = labels if active else safety
+
         if scheme.documents.mandatory:
             documents = ", ".join(scheme.documents.mandatory)
-            lines.append(f"{labels['mandatory']}: {documents}")
+            lines.append(f"{field_labels['mandatory']}: {documents}")
 
-        if scheme.documents.optional:
+        if compact and scheme.documents.optional:
+            lines.append(labels["omitted"])
+        elif scheme.documents.optional:
             documents = ", ".join(scheme.documents.optional)
-            lines.append(f"{labels['optional']}: {documents}")
+            lines.append(f"{field_labels['optional']}: {documents}")
 
         if scheme.application_link:
             lines.append(
-                f"{labels['link']}: {scheme.application_link}"
+                f"{field_labels['link']}: {scheme.application_link}"
             )
 
-        if scheme.offline_steps:
+        if active and scheme.offline_steps:
             lines.append(f"{labels['offline']}:")
 
             for step in scheme.offline_steps:
@@ -135,7 +212,8 @@ def format_sms(
                     f"{step.procedure}"
                 )
 
-    lines.append("")
+    if not compact:
+        lines.append("")
 
     if plan.disclaimer == DEFAULT_DISCLAIMER:
         lines.append(labels["disclaimer"])

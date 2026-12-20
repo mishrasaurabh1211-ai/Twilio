@@ -19,6 +19,7 @@ from app.messaging.dispatcher import (
 )
 
 from app.messaging.formatter import format_sms
+from app.messaging.segments import analyze_sms
 from app.messaging.receipts import SMSReceipt, SMSReceiptStore
 from app.messaging.service import TwilioSMSService
 
@@ -95,6 +96,7 @@ def dispatch(
     recipient=RECIPIENT,
     max_segments=MAX_SEGMENTS,
     receipt_store=None,
+    allow_compact=False,
 ):
     if receipt_store is None:
         receipt_store = SMSReceiptStore()
@@ -106,6 +108,7 @@ def dispatch(
         service=service,
         max_segments=max_segments,
         receipt_store=receipt_store,
+        allow_compact=allow_compact,
     )
 
 
@@ -558,3 +561,70 @@ def test_rejected_submission_has_no_receipt(session, plan, service):
     result = dispatch(session, plan, service, receipt_store=store)
     assert result.send_state == SendState.FAILED
     assert store.count() == 0
+
+
+@pytest.fixture
+def budget_bodies(session, plan):
+    session.language = Language.HI
+    plan.actionable_schemes[0].documents.optional = ["Optional document " * 40]
+    session.action_plan = plan
+    full = format_sms(plan, session.language)
+    compact = format_sms(plan, session.language, compact=True)
+    full_limit = analyze_sms(full)["segments"]
+    compact_limit = analyze_sms(compact)["segments"]
+    assert full_limit > compact_limit > 1
+    return full, compact, full_limit, compact_limit
+
+
+@pytest.mark.parametrize("allow", [False, True])
+def test_budget_prefers_full(session, plan, service, budget_bodies, allow):
+    full, _, limit, _ = budget_bodies
+    result = dispatch(session, plan, service, max_segments=limit, allow_compact=allow)
+    assert result.ok
+    service.send_sms.assert_called_once_with(recipient=RECIPIENT, body=full, max_segments=limit)
+
+
+def test_budget_uses_authorized_compact(session, plan, service, budget_bodies):
+    _, compact, _, limit = budget_bodies
+    store = SMSReceiptStore()
+    before = plan.model_dump()
+    result = dispatch(session, plan, service, max_segments=limit, allow_compact=True, receipt_store=store)
+    assert result.ok and result.send_state == SendState.SENT
+    service.send_sms.assert_called_once_with(recipient=RECIPIENT, body=compact, max_segments=limit)
+    assert store.get_by_call(session.call_id).message_sid == MESSAGE_SID
+    assert plan.model_dump() == before
+
+
+@pytest.mark.parametrize("allow", [False, True])
+def test_budget_rejects_when_no_permitted_body_fits(session, plan, service, budget_bodies, allow):
+    _, _, _, limit = budget_bodies
+    store = SMSReceiptStore()
+    result = dispatch(session, plan, service, max_segments=limit - int(allow), allow_compact=allow, receipt_store=store)
+    assert result.error_code == "SEGMENT_LIMIT_EXCEEDED"
+    assert session.send_state == SendState.NOT_SENT
+    assert store.count() == 0
+    service.send_sms.assert_not_called()
+
+
+@pytest.mark.parametrize("allow", [None, 1, "true"])
+def test_invalid_compact_configuration(session, plan, service, allow):
+    result = dispatch(session, plan, service, allow_compact=allow)
+    assert result.error_code == "INVALID_COMPACT_CONFIGURATION"
+    assert session.send_state == SendState.NOT_SENT
+    service.send_sms.assert_not_called()
+
+
+def test_compact_does_not_bypass_consent(session, plan, service, budget_bodies):
+    session.consent_state = ConsentState.DECLINED
+    result = dispatch(session, plan, service, allow_compact=True)
+    assert result.error_code == "CONSENT_NOT_GRANTED"
+    service.send_sms.assert_not_called()
+
+
+def test_compact_does_not_bypass_duplicate_protection(session, plan, service, budget_bodies):
+    _, _, _, limit = budget_bodies
+    store = SMSReceiptStore()
+    assert dispatch(session, plan, service, max_segments=limit, allow_compact=True, receipt_store=store).ok
+    result = dispatch(session, plan, service, max_segments=limit, allow_compact=True, receipt_store=store)
+    assert result.error_code == "ALREADY_CLAIMED_OR_SENT"
+    service.send_sms.assert_called_once()

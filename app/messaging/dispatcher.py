@@ -130,6 +130,7 @@ def send_plan(
     service: TwilioSMSService,
     max_segments: int,
     receipt_store: SMSReceiptStore,
+    allow_compact: bool = False,
 ) -> SendPlanResult:
     """Validate, format, claim and submit an application plan.
 
@@ -175,10 +176,21 @@ def send_plan(
             message="Invalid SMS segment configuration.",
         )
 
+    if type(allow_compact) is not bool:
+        return build_result(
+            session, plan, ok=False,
+            error_code="INVALID_COMPACT_CONFIGURATION",
+            message="Invalid compact SMS configuration.",
+        )
+
     # 4. Format the SMS
 
     try:
         body = format_sms(plan, session.language)
+        analysis = analyze_sms(body)
+        if analysis["segments"] > max_segments and allow_compact:
+            body = format_sms(plan, session.language, compact=True)
+            analysis = analyze_sms(body)
 
     except ValueError:
         return build_result(
@@ -190,8 +202,6 @@ def send_plan(
         )
 
     # 5. Check the estimated segment count
-
-    analysis = analyze_sms(body)
 
     if analysis["segments"] > max_segments:
         return build_result(

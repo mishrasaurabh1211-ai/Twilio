@@ -1,8 +1,13 @@
+from datetime import date
 
 import pytest
 
 from app.contracts import ActionPlanResult, Language
-from app.messaging.formatter import format_sms
+from app.messaging.formatter import format_sms as _format_sms, SAFETY
+
+
+def format_sms(plan, language=Language.EN):
+    return _format_sms(plan, language, as_of=date(2026, 12, 21))
 
 
 def create_sample_plan():
@@ -216,3 +221,83 @@ def test_closed_status_translation(language, expected):
     plan.actionable_schemes[0].application_status = "closed"
 
     assert expected in format_sms(plan, language)
+
+@pytest.mark.parametrize("language", list(Language))
+@pytest.mark.parametrize("status, deadline, condition", [
+    ("open", "2027-01-31", "confirm"),
+    ("rolling", None, "confirm"),
+    ("closed", "2027-01-31", "closed"),
+    ("unknown", None, "unknown"),
+    ("open", "2026-12-20", "expired"),
+    ("rolling", "2026-12-20", "expired"),
+    ("open", "2026-12-21", "confirm"),
+    ("open", "2027-02-30", "invalid"),
+    ("open", "Not announced", "invalid"),
+])
+def test_application_safety(language, status, deadline, condition):
+    plan = create_sample_plan()
+    scheme = plan.actionable_schemes[0]
+    scheme.application_status = status
+    scheme.deadline = deadline
+    before = plan.model_dump()
+    sms = format_sms(plan, language)
+    assert SAFETY[language][condition] in sms
+    assert ("Submit required documents." in sms) == (condition == "confirm")
+    assert "Aadhaar Card" in sms
+    assert "https://example.gov.in/" in sms
+    if condition != "confirm":
+        assert SAFETY[language]["link"] in sms
+        assert SAFETY[language]["mandatory"] in sms
+    assert plan.model_dump() == before
+
+
+
+@pytest.mark.parametrize("language", list(Language))
+@pytest.mark.parametrize("status,deadline,condition", [
+    ("open", "2027-01-31", "confirm"),
+    ("rolling", None, "confirm"),
+    ("closed", None, "closed"),
+    ("unknown", None, "unknown"),
+    ("open", "2026-12-20", "expired"),
+    ("open", "invalid", "invalid"),
+])
+def test_compact_safety(language, status, deadline, condition):
+    from app.messaging.formatter import COMPACT_LABELS, TRANSLATIONS
+    plan = create_sample_plan()
+    scheme = plan.actionable_schemes[0]
+    scheme.application_status = status
+    scheme.deadline = deadline
+    before = plan.model_dump()
+    sms = _format_sms(plan, language, as_of=date(2026, 12, 21), compact=True)
+    assert SAFETY[language][condition] in sms
+    assert TRANSLATIONS[language]["statuses"][status] in sms
+    assert scheme.localized_names[TRANSLATIONS[language]["code"]] in sms
+    assert "Aadhaar Card" in sms and "Income Certificate" in sms
+    assert "Bank Passbook" not in sms
+    assert COMPACT_LABELS[language]["omitted"] in sms
+    assert scheme.application_link in sms
+    assert TRANSLATIONS[language]["disclaimer"] in sms
+    assert ("Submit required documents." in sms) == (condition == "confirm")
+    if deadline:
+        assert deadline in sms
+    if condition != "confirm":
+        assert COMPACT_LABELS[language]["reference_link"] in sms
+        assert COMPACT_LABELS[language]["reference_docs"] in sms
+    assert plan.model_dump() == before
+
+
+@pytest.mark.parametrize("language", list(Language))
+def test_compact_preserves_custom_disclaimer(language):
+    plan = create_sample_plan()
+    plan.disclaimer = "Additional verification is required."
+    assert plan.disclaimer in _format_sms(plan, language, compact=True, as_of=date(2026, 12, 21))
+
+
+def test_compact_multiple_schemes():
+    plan = create_sample_plan()
+    second = plan.actionable_schemes[0].model_copy(deep=True)
+    second.localized_names = {"en": "Example Pension"}
+    plan.actionable_schemes.append(second)
+    sms = _format_sms(plan, compact=True, as_of=date(2026, 12, 21))
+    assert "1. Example Scholarship" in sms
+    assert "2. Example Pension" in sms

@@ -4,11 +4,11 @@
 
 **Initial testing date:** 19 December 2026
 
-**Last updated:** 20 December 2026
+**Last updated:** 21 December 2026
 
 **Branch:** `m4/sms-integration`
 
-**Status:** Local SMS implementation and live delivery-status verification completed; spoken fallback and team integration pending.
+**Status:** Standalone messaging and spoken fallback implemented and tested; live custom SMS and team integration pending.
 
 ---
 
@@ -130,6 +130,7 @@ The messaging implementation is located under `app/messaging/`.
 | `receipts.py` | Message SID retention and receipt lookup |
 | `delivery.py` | Provider status retrieval and state transitions |
 | `tracking.py` | Session-level delivery tracking |
+| `fallback.py` | Multilingual spoken status and application guidance |
 
 ### 7.1 Processing Workflow
 
@@ -173,8 +174,8 @@ Static labels, application statuses and the standard disclaimer are localized.
 - Dynamic document names and offline procedures are preserved from the source data and are not automatically translated.
 - Regional-language wording requires linguistic review.
 - Live multilingual SMS delivery has not been verified.
-- Closed and unknown application statuses require additional guidance safeguards.
-- Compact message formatting has not yet been implemented.
+- Closed, unknown, expired and invalid deadline conditions suppress active offline instructions; recorded information remains available for reference.
+- Compact formatting is implemented but disabled by default; it can omit optional documents and requires team approval and appropriate caller consent.
 
 ## 9. SMS Encoding and Segment Estimation
 
@@ -202,9 +203,9 @@ These results apply only to the tested sample plan.
 ### Current limitations
 
 - Segment estimates are not guaranteed to match every provider-specific encoding or segmentation behavior.
-- Multipart boundary handling for multi-unit characters requires further hardening.
+- Multipart estimation preserves individual multi-unit characters at boundaries; grapheme clusters and provider-specific behavior are not guaranteed.
 - Actual messaging costs have not been established.
-- Compact formatting is required to reduce unnecessarily long messages.
+- Compact formatting may reduce segment counts but does not guarantee savings.
 
 ## 10. Twilio Messaging Service
 
@@ -330,40 +331,26 @@ A failed status lookup must not automatically be interpreted as failed SMS deliv
 
 ## 14. Automated Testing Results
 
-All tests passed on the local M4 branch before synchronization with the latest remote main.
-
 | Test file | Passed |
 |---|---:|
-| `test_sms_formatter.py` | 16 |
-| `test_sms_segments.py` | 31 |
-| `test_sms_service.py` | 33 |
-| `test_sms_dispatcher.py` | 47 |
-| `test_sms_receipts.py` | 33 |
-| `test_sms_delivery.py` | 52 |
-| `test_sms_tracking.py` | 26 |
-| **Total M4 tests** | **238** |
-| Existing team tests | 14 |
-| **Complete test suite** | **252** |
+| test_sms_formatter.py | 65 |
+| test_sms_segments.py | 47 |
+| test_sms_service.py | 33 |
+| test_sms_dispatcher.py | 57 |
+| test_sms_receipts.py | 33 |
+| test_sms_delivery.py | 52 |
+| test_sms_tracking.py | 26 |
+| test_sms_fallback.py | 160 |
+| test_messaging_integration.py | 17 |
+| **Total M4 tests** | **490** |
+| Other team tests | 32 |
+| **Total** | **522** |
 
-Latest verification command:
-
-```bash
+```cmd
 python -m pytest -q
 ```
 
-Result:
-
-```text
-252 passed in 7.12s
-```
-
-The tests cover formatting, encoding, segment limits, mocked submission, provider errors, consent validation, duplicate dispatch prevention, receipt storage, status mapping and delivery tracking.
-
-An integrated mocked test verifies the workflow from SMS dispatch through receipt retention and delivery confirmation.
-
-Automated messaging tests use mocked provider responses and do not send actual SMS messages.
-
-The passing test count does not establish production readiness or compatibility with unmerged teammate changes.
+Latest local result: `522 passed in 5.79s`. All 17 mocked messaging lifecycle tests and 160 fallback tests passed. No live SMS was sent by these tests. This baseline does not establish voice integration or production readiness.
 
 ## 15. Live Delivery Tracking Verification
 
@@ -410,32 +397,9 @@ A preliminary pattern-based security scan was performed. The flagged values were
 
 This scan is not a comprehensive security audit.
 
-## 17. Proposed Spoken Fallback
+## 17. Spoken Fallback
 
-The spoken fallback is currently at the design stage.
-
-If SMS submission is blocked, fails, remains uncertain or cannot be confirmed, the voice assistant should accurately explain the messaging outcome and provide useful application guidance verbally.
-
-The spoken guidance should include:
-
-- Scheme name.
-- Application status.
-- Application deadline, if available.
-- Required documents.
-- Relevant application instructions.
-- Official website guidance.
-- Verified offline application alternatives, where available.
-- Preliminary eligibility disclaimer.
-
-The fallback should support English, Hindi and Bengali using deterministic response templates.
-
-Different responses are required for consent declined, recipient not verified, submission rejected, submission uncertain, delivery pending, delivery failed and delivery confirmed.
-
-Example confirmed submission failure response:
-
-> I could not send the text message. I can explain the application steps and required documents to you over this call instead.
-
-The fallback must not falsely claim successful submission or delivery.
+Implemented deterministic English, Hindi and Bengali status messages, spoken plan formatting and revision-aware response builders. Declined consent, submission failure, uncertain submission and failed delivery or lookup can produce spoken guidance without another SMS. Contradictory results and invalidated consent must not produce success announcements. Closed, unknown, expired and invalid deadline conditions suppress active offline instructions. Website domains are read for reference, not independently verified. Native-language review, TTS and interruption testing remain pending.
 
 ## 18. Team Integration Requirements
 
@@ -453,87 +417,23 @@ The following items require coordination with M1 and M2:
 - Delivery polling or authenticated status callbacks.
 - Spoken fallback integration.
 
-### 18.1 Integration Branch Observations
+#### 18.1 Integration Branch Observations
 
-Source inspection of `feat/wire-m2-controller` identified the following issues:
-
-1. Controller initialization omits required toolkit and provider arguments.
-2. The adapter uses a generic session object instead of the shared `SessionState`.
-3. Spoken response extraction does not explicitly handle `TurnOutput.chunks`.
-4. Proposed SMS actions are not executed by the adapter.
-5. Cancellation of an asynchronous response task may not stop an underlying synchronous controller thread.
-6. Existing adapter tests use fake controllers rather than the actual shared controller and response contracts.
-
-These observations were identified through source inspection and have not been reproduced by executing the integration branch.
-
-The teammate-owned integration files have not been modified by M4.
+Historical inspection of `feat/wire-m2-controller` found controller initialization, typed session and chunk extraction issues. The inspected `fix/m2-controller-contracts` branch (36a55fc) addresses these, but proposed SMS action execution, trusted recipient binding and cancellation safety remain pending. These are source-inspection findings, not a fresh remote branch check. M4 has not modified teammate-owned integration files.
 
 ## 19. Implementation Status
 
-| Task | Status |
-|---|---|
-| Initial Twilio feasibility testing | Completed |
-| Environment configuration | Completed |
-| Predefined trial SMS delivery | Verified live |
-| Multilingual SMS formatter | Implemented and tested |
-| SMS segment estimation | Implemented and tested |
-| Reusable Twilio messaging service | Implemented and tested |
-| Consent validation | Implemented and tested |
-| Duplicate dispatch protection | Implemented and tested |
-| Receipt storage | Implemented and tested |
-| Delivery status handling | Implemented and tested |
-| Integrated messaging workflow | Verified using mocks |
-| Live delivery status retrieval | Verified live |
-| Automated tests | 252 passed |
-| Spoken fallback design | Completed |
-| Spoken fallback implementation | Pending |
-| Latest main synchronization | Pending |
-| Voice-agent-SMS integration | Pending |
-| Live custom English SMS | Blocked by trial restriction |
-| Live Hindi and Bengali SMS | Deferred |
-| Production routing and regulatory confirmation | Pending |
-| Official government URL delivery | Not verified |
-| Actual messaging costs | Not verified |
-| Final pull request | Pending |
+Standalone messaging, spoken fallback, compact formatting, deadline safeguards and segment boundary handling are implemented and tested. The local branch was merged with the inspected main snapshot b81e9ca and team dependencies installed. The latest baseline is 522 passing tests. Predefined trial SMS delivery and read-only delivery tracking were verified live. Custom multilingual SMS, official URL delivery, costs, production routing and voice integration remain unverified.
 
 ## 20. Remaining Tasks
 
-### Messaging development
-
-- Implement multilingual spoken SMS status messages.
-- Implement voice-friendly application plan formatting.
-- Implement and test spoken fallback orchestration.
-- Improve multipart segment boundary estimation.
-- Introduce compact SMS formatting.
-- Improve guidance for closed and unknown application statuses.
-- Harden exception handling and uncertain submission behavior.
-
-### Repository and integration
-
-- Create a local Git checkpoint.
-- Synchronize the M4 branch with the latest main.
-- Install updated team dependencies.
-- Revalidate the complete test suite.
-- Coordinate voice-agent-SMS integration with M1 and M2.
-- Complete concurrency, interruption and security testing.
-- Complete documentation and submit a pull request.
-
-### Live messaging and deployment
-
-- Confirm the shared Twilio account strategy.
-- Confirm India-specific routing and regulatory requirements.
-- Obtain team approval before upgrading the account.
-- Verify custom message support.
-- Test actual English, Hindi and Bengali SMS delivery.
-- Verify official government URL delivery.
-- Verify actual messaging costs.
-
-### Additional M4 QA workstream
-
-- Confirm ownership of the government scheme verification checklist with M3.
-- Audit scheme eligibility rules against official government sources.
-- Verify source links, exclusions, deadlines and application procedures.
-- Do not mark scheme records as verified without sufficient supporting evidence.
+- Final regression and security review, commit, push and PR.
+- Coordinate trusted recipient binding, consent invalidation, serialized dispatch, delivery tracking and voice playback with M1/M2.
+- Agree segment budget and compact consent policy; keep compact disabled by default.
+- Confirm shared Twilio account, India routing and applicable registration requirements before paid live testing.
+- Test custom English, Hindi and Bengali SMS, official URLs and actual costs.
+- Scheme verification audit deferred; coordinate with M3 without bypassing verification safeguards.
+- Complete native-language, TTS, concurrency and interruption QA.
 
 ## 21. Conclusion
 
@@ -541,8 +441,8 @@ The initial feasibility test successfully demonstrated predefined SMS sending an
 
 The reusable messaging implementation now supports deterministic multilingual formatting, segment estimation, consent validation, duplicate dispatch protection, Twilio submission, receipt storage and delivery tracking.
 
-All 252 automated tests passed on the current local development baseline. The delivery tracking implementation was additionally verified using the actual Twilio API.
+All 522 automated tests passed on the current local development baseline. The delivery tracking implementation was additionally verified using the actual Twilio API.
 
 However, personalized multilingual SMS delivery remains unverified because the current trial account restricts custom messaging.
 
-Spoken fallback, repository synchronization, secure voice integration, production routing confirmation and final end-to-end testing remain necessary before the messaging component can be considered deployment-ready.
+Secure voice integration, production routing confirmation, scheme verification and final end-to-end testing remain necessary before the messaging component can be considered deployment-ready.
