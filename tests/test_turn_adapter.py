@@ -32,6 +32,18 @@ class _FakeController:
         return f"Turn {state.turns} in {state.language.value}."
 
 
+class _TurnOutputController:
+    """Stand-in matching DialogueController: no new_session(), returns TurnOutput-like object."""
+
+    def __init__(self, reply_text: str) -> None:
+        self.reply_text = reply_text
+        self.handle_turn_calls: list[tuple[str, Language, str]] = []
+
+    def handle_turn(self, state: SimpleNamespace, utterance: str) -> SimpleNamespace:
+        self.handle_turn_calls.append((state.session_id, state.language, utterance))
+        return SimpleNamespace(reply_text=self.reply_text)
+
+
 def _collect_chunks(
     service: M2TurnService, session: CallSession, utterance: str
 ) -> list[str]:
@@ -113,10 +125,23 @@ def test_drop_session_clears_state_and_recreates_on_next_turn() -> None:
     out1 = "".join(_collect_chunks(service, session, "First"))
     assert out1 == f"Turn 1 in {Language.EN.value}."
 
-    service.drop_session("CA_DROP")
+    asyncio.run(service.drop_session("CA_DROP"))
     # Dropping a non-existent session should be a safe no-op
-    service.drop_session("CA_MISSING")
+    asyncio.run(service.drop_session("CA_MISSING"))
 
     out2 = "".join(_collect_chunks(service, session, "After drop"))
     assert out2 == f"Turn 1 in {Language.EN.value}."
     assert len(controller.new_session_calls) == 2
+
+
+def test_controller_without_new_session_unwraps_turn_output() -> None:
+    controller = _TurnOutputController(reply_text="You may qualify for Kanyashree.")
+    service = M2TurnService(controller=controller)
+    session = CallSession(call_sid="CA_NO_FACTORY", language="en-IN")
+
+    out = "".join(_collect_chunks(service, session, "Tell me about Kanyashree"))
+
+    assert out == "You may qualify for Kanyashree."
+    assert controller.handle_turn_calls == [
+        ("CA_NO_FACTORY", Language.EN, "Tell me about Kanyashree")
+    ]

@@ -31,10 +31,10 @@ def _build_default_turn_service() -> tuple[TurnService, str]:
         return EchoTurnService(), "echo"
 
     try:
-        from app.agent.controller import HaqMeraController  # noqa: PLC0415
+        from app.agent.controller import DialogueController  # noqa: PLC0415
         from app.agent.turn_adapter import M2TurnService  # noqa: PLC0415
 
-        return M2TurnService(controller=HaqMeraController()), "agent"
+        return M2TurnService(controller=DialogueController()), "agent"
     except Exception:
         LOGGER.exception(
             "Failed to initialize M2TurnService; falling back to EchoTurnService"
