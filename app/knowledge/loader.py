@@ -11,18 +11,56 @@ ALLOWED_OPS = {"eq", "ne", "gt", "gte", "lt", "lte", "in", "not_in"}
 
 # Allowed profile slot fields (expand here as new verified schemes require fields)
 ALLOWED_FIELDS = {
+    # Existing 11 fields
     "age",
     "annual_family_income",
-    "state",
+    "bpl_card",
+    "category",
+    "disability",
     "district",
     "gender",
-    "category",
-    "student",
     "occupation",
     "rural_urban",
-    "disability",
-    "bpl_card",
+    "state",
+    "student",
+    # New fields from the 10 detailed scheme JSONs
+    "already_enrolled_apy",
+    "already_enrolled_pmjjby_other_account",
+    "already_enrolled_pmsby_other_account",
+    "already_has_ssy_account",
+    "consents_to_auto_debit",
+    "constitutional_or_elected_office_holder",
+    "enrolled_in_cghs_echs_or_capf",
+    "family_member_receiving_pm_kisan",
+    "family_ssy_account_count",
+    "first_marriage",
+    "govt_employee_excluding_group_d",
+    "govt_employee_or_pensioner",
+    "groom_age",
+    "has_participating_savings_account",
+    "institutional_account_holder",
+    "institutional_landholder",
+    "is_asha_or_anganwadi_worker",
+    "is_or_was_income_tax_payer",
+    "is_pmjay_auto_included_category",
+    "is_resident_indian_citizen",
+    "is_twin_or_triplet_birth_order",
+    "listed_in_secc_2011_or_pmjay",
+    "marital_status",
+    "monthly_pension_10k_or_more_excluding_group_d",
+    "opened_by_parent_or_legal_guardian",
+    "owns_cultivable_land",
+    "paid_income_tax_last_year",
+    "registered_practicing_professional",
+    "residency_years",
+    "swasthya_sathi_enrolled",
+    "education_level",
+    "employment_bank_enrolled",
+    "family_member_receiving_yuvasree",
+    "prior_govt_self_employment_assistance",
+
 }
+
 
 VerificationStatus = Literal["verified", "verified_for_test_only", "unverified"]
 ApplicationStatus = Literal["open", "closed", "rolling", "unknown"]
