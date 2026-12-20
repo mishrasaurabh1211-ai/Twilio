@@ -32,9 +32,18 @@ def _build_default_turn_service() -> tuple[TurnService, str]:
 
     try:
         from app.agent.controller import DialogueController  # noqa: PLC0415
+        from app.agent.provider import MockLLMProvider  # noqa: PLC0415
+        from app.agent.tools import AgentToolkit  # noqa: PLC0415
         from app.agent.turn_adapter import M2TurnService  # noqa: PLC0415
+        from app.knowledge.loader import load_registry  # noqa: PLC0415
 
-        return M2TurnService(controller=DialogueController()), "agent"
+        registry = load_registry(allow_test_only=False)
+        toolkit = AgentToolkit(registry, allow_test_only=False)
+        controller = DialogueController(
+            toolkit=toolkit,
+            provider=MockLLMProvider(),
+        )
+        return M2TurnService(controller=controller), "agent"
     except Exception:
         LOGGER.exception(
             "Failed to initialize M2TurnService; falling back to EchoTurnService"
