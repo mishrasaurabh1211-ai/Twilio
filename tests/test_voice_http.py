@@ -1,17 +1,37 @@
 from fastapi.testclient import TestClient
 from twilio.request_validator import RequestValidator
 
+from app.agent.turn_adapter import M2TurnService
 from app.config import Settings
 from app.main import create_app
 
 
-def test_health_and_ready(voice_settings: Settings) -> None:
+def test_health_and_ready(voice_settings: Settings, monkeypatch) -> None:
+    monkeypatch.setenv("USE_M2_AGENT", "false")
     with TestClient(create_app(settings=voice_settings)) as client:
         assert client.get("/health").json() == {"status": "ok"}
         ready = client.get("/ready")
         assert ready.status_code == 200
         assert ready.json()["status"] == "ready"
         assert ready.json()["mode"] == "echo"
+
+
+def test_m2_feature_flag_builds_real_controller(
+    voice_settings: Settings, monkeypatch
+) -> None:
+    monkeypatch.setenv("USE_M2_AGENT", "true")
+
+    app = create_app(settings=voice_settings)
+
+    assert app.state.mode == "agent"
+    assert isinstance(app.state.relay.turn_service, M2TurnService)
+    assert type(app.state.relay.turn_service.controller).__name__ == (
+        "DialogueController"
+    )
+    with TestClient(app) as client:
+        ready = client.get("/ready")
+    assert ready.status_code == 200
+    assert ready.json()["mode"] == "agent"
 
 
 def test_inbound_twiml_points_to_public_wss(voice_settings: Settings) -> None:

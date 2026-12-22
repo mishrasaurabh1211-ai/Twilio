@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 
@@ -137,10 +138,23 @@ class VoiceRelayHandler:
                 pass
         finally:
             await _cancel(response_task)
-            if session is not None:
-                LOGGER.info("call_disconnected tag=%s", _call_tag(session.call_sid))
-                await self.store.remove(session.call_sid)
-            await self.limiter.release()
+            try:
+                if session is not None:
+                    LOGGER.info("call_disconnected tag=%s", _call_tag(session.call_sid))
+                    drop_hook = getattr(self.turn_service, "drop_session", None)
+                    try:
+                        if callable(drop_hook):
+                            result = drop_hook(session.call_sid)
+                            if inspect.isawaitable(result):
+                                await result
+                    except Exception:
+                        LOGGER.exception(
+                            "drop_session_error tag=%s", _call_tag(session.call_sid)
+                        )
+                    finally:
+                        await self.store.remove(session.call_sid)
+            finally:
+                await self.limiter.release()
 
     async def _respond(
         self,
