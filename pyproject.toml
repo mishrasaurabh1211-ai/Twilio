@@ -1,4 +1,4 @@
-[build-system]
+﻿[build-system]
 requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
@@ -9,6 +9,7 @@ description = "Voice-first, multilingual public-scheme guidance"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi==0.139.0",
+  "cryptography>=42.0.0",
   "pydantic>=2.10,<3",
   "python-dotenv==1.2.2",
   "python-multipart==0.0.22",
