@@ -1,0 +1,100 @@
+﻿from __future__ import annotations
+
+from app.contracts import ALLOWED_FIELDS
+from app.monitoring import ChangeType, SchemeMonitorService, UpdateStatus
+from app.profiles import NotificationPreferences, ProfileCreateRequest, ProfileService, ProfileStore
+
+
+def _make_profile(service: ProfileService, *, sms_enabled: bool, state: str | None = None, lang: str = "en"):
+    attrs = {}
+    if state is not None and "state" in ALLOWED_FIELDS:
+        attrs["state"] = state
+    return service.create_profile(
+        ProfileCreateRequest(
+            consent_given=True,
+            attributes=attrs,
+            preferences=NotificationPreferences(
+                sms_enabled=sms_enabled,
+                scheme_updates=sms_enabled,
+                preferred_language=lang,
+            ),
+        )
+    )
+
+
+def test_detects_no_change_and_verified_update_with_history() -> None:
+    monitor = SchemeMonitorService()
+    baseline = {
+        "name": "PM-KISAN",
+        "state": "central",
+        "benefit": "INR 6000/year",
+        "official_source_url": "https://pmkisan.gov.in/",
+    }
+    snap1 = monitor.register_baseline("pm_kisan", baseline)
+    assert snap1.version == 1
+
+    same, staged = monitor.evaluate_candidate("pm_kisan", dict(baseline), verified=True)
+    assert same.version == 1
+    assert staged is None
+
+    updated = dict(baseline, benefit="INR 8000/year")
+    snap2, staged = monitor.evaluate_candidate("pm_kisan", updated, verified=True)
+    assert staged is None
+    assert snap2.version == 2
+    assert len(monitor.get_version_history("pm_kisan")) == 2
+
+
+def test_unverified_update_is_staged_and_not_published() -> None:
+    monitor = SchemeMonitorService()
+    baseline = {
+        "name": "Lakshmirs Bhandar",
+        "state": "West Bengal",
+        "benefit": "INR 1000/month",
+        "official_source_url": "https://socialsecurity.wb.gov.in/",
+    }
+    monitor.register_baseline("lakshmir_bhandar", baseline)
+
+    unverified = dict(baseline, benefit="INR 2000/month")
+    current, staged = monitor.evaluate_candidate(
+        "lakshmir_bhandar",
+        unverified,
+        verified=False,
+        reason="Third-party blog claim",
+    )
+    assert current.version == 1
+    assert staged is not None
+    assert staged.status == UpdateStatus.PENDING_REVIEW
+    assert staged.change_type == ChangeType.UPDATED_SCHEME
+    assert staged.changed_fields == ["benefit"]
+
+    approved = monitor.approve_staged_update(staged.update_id)
+    assert approved.version == 2
+    assert monitor.list_pending_reviews() == []
+
+
+def test_matching_and_consent_gated_alerts_treat_unknown_as_eligible_to_notify() -> None:
+    store = ProfileStore(db_path=":memory:")
+    profile_service = ProfileService(store=store)
+    monitor = SchemeMonitorService(profile_store=store)
+
+    _make_profile(profile_service, sms_enabled=True, state="West Bengal", lang="bn")
+    _make_profile(profile_service, sms_enabled=True, state=None, lang="hi")  # Unknown -> must not be treated as F
+    _make_profile(profile_service, sms_enabled=False, state="West Bengal", lang="en")  # Opted out
+    _make_profile(profile_service, sms_enabled=True, state="Maharashtra", lang="en")  # Fails state check -> F
+
+    monitor.register_baseline(
+        "lakshmir_bhandar",
+        {
+            "name": "Lakshmir Bhandar",
+            "state": "West Bengal",
+            "official_source_url": "https://socialsecurity.wb.gov.in/",
+        },
+    )
+
+    drafts = monitor.match_and_draft_alerts("lakshmir_bhandar")
+    statuses = sorted(d.eligibility_status for d in drafts)
+    if "state" in ALLOWED_FIELDS:
+        assert statuses == ["T", "U"]
+        assert all("https://socialsecurity.wb.gov.in/" in d.message for d in drafts)
+    else:
+        assert all(d.eligibility_status == "U" for d in drafts)
