@@ -43,10 +43,16 @@ class ProfileService:
         )
         return self.store.save(profile)
 
-    def get_profile(self, user_id: str) -> UserProfile:
+    def _get_raw(self, user_id: str) -> UserProfile:
         profile = self.store.get(user_id)
         if profile is None:
             raise ProfileNotFoundError(f"Profile '{user_id}' not found.")
+        return profile
+
+    def get_profile(self, user_id: str) -> UserProfile:
+        profile = self._get_raw(user_id)
+        if profile.consent.status != ConsentStatus.GRANTED:
+            raise ConsentRequiredError("Profile data is unavailable after consent withdrawal.")
         return profile
 
     def update_profile(self, user_id: str, req: ProfileUpdateRequest) -> UserProfile:
@@ -70,7 +76,7 @@ class ProfileService:
         return self.store.save(profile)
 
     def update_consent(self, user_id: str, req: ConsentUpdateRequest) -> UserProfile:
-        profile = self.get_profile(user_id)
+        profile = self._get_raw(user_id)
         now = utc_now()
         if req.consent_given:
             profile.consent = ConsentRecord(status=ConsentStatus.GRANTED, timestamp=now, purpose=req.purpose)

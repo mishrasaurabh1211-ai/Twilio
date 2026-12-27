@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from app.contracts import ALLOWED_FIELDS
 
@@ -20,9 +20,9 @@ class ConsentStatus(str, Enum):
 
 
 class NotificationPreferences(BaseModel):
-    sms_enabled: bool = False
-    scheme_updates: bool = False
-    deadline_reminders: bool = False
+    sms_enabled: StrictBool = False
+    scheme_updates: StrictBool = False
+    deadline_reminders: StrictBool = False
     preferred_language: str = "en"
 
     @field_validator("preferred_language")
@@ -42,7 +42,7 @@ class ConsentRecord(BaseModel):
 
 
 class ProfileCreateRequest(BaseModel):
-    consent_given: bool
+    consent_given: StrictBool
     attributes: Dict[str, Any] = Field(default_factory=dict)
     areas_of_interest: List[str] = Field(default_factory=list)
     preferences: NotificationPreferences = Field(default_factory=NotificationPreferences)
@@ -76,7 +76,7 @@ class ProfileUpdateRequest(BaseModel):
 
 
 class ConsentUpdateRequest(BaseModel):
-    consent_given: bool
+    consent_given: StrictBool
     purpose: str = "scheme_matching_and_notifications"
 
 

@@ -87,14 +87,18 @@ def create_app(
         limiter=limiter,
         turn_service=active_turn_service,
     )
-    active_profile_service = profile_service or ProfileService()
+    active_profile_service = profile_service
+    if active_profile_service is None and os.getenv("PROFILE_API_KEY") and os.getenv("PROFILE_ENCRYPTION_KEY"):
+        active_profile_service = ProfileService()
+
     app.state.settings = active_settings
     app.state.session_store = store
     app.state.relay = relay
     app.state.mode = mode
     app.state.profile_service = active_profile_service
 
-    app.include_router(create_profiles_router(service=active_profile_service))
+    if active_profile_service is not None:
+        app.include_router(create_profiles_router(service=active_profile_service))
 
     @app.get("/health")
     async def health() -> dict[str, str]:

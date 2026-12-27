@@ -31,12 +31,36 @@ def diff_payloads(old_payload: Dict[str, Any], new_payload: Dict[str, Any]) -> L
 
 def _default_matcher(profile: UserProfile, scheme_payload: Dict[str, Any]) -> str:
     """
-    Conservative fallback matcher returning 'T', 'F', or 'U'.
-    Never treats missing/unknown information ('U') as 'F'.
+    Deterministic tri-state matcher returning 'T', 'F', or 'U'.
+    Evaluates eligibility.all rules when present; preserves unknown ('U') as unknown.
     """
+    eligibility = scheme_payload.get("eligibility")
+    if isinstance(eligibility, dict) and isinstance(eligibility.get("all"), list):
+        has_unknown = False
+        for rule in eligibility["all"]:
+            field = rule.get("field")
+            op = rule.get("op")
+            expected = rule.get("value")
+            if field not in profile.attributes or profile.attributes.get(field) is None:
+                has_unknown = True
+                continue
+            actual = profile.attributes.get(field)
+            if op == "eq":
+                ok = str(actual).strip().lower() == str(expected).strip().lower()
+            elif op == "gte":
+                ok = actual >= expected
+            elif op == "lte":
+                ok = actual <= expected
+            else:
+                has_unknown = True
+                continue
+            if not ok:
+                return "F"
+        return "U" if has_unknown else "T"
+
     required_state = scheme_payload.get("state")
     user_state = profile.attributes.get("state")
-    if required_state and required_state.lower() not in ("all", "central", "india"):
+    if required_state and str(required_state).lower() not in ("all", "central", "india"):
         if user_state is None:
             return "U"
         if str(user_state).strip().lower() != str(required_state).strip().lower():
@@ -75,7 +99,11 @@ class SchemeMonitorService:
 
     def register_baseline(self, scheme_id: str, payload: Dict[str, Any]) -> SchemeSnapshot:
         """Seed the versioned registry with an already-verified scheme record."""
-        source_url = str(payload.get("official_source_url", ""))
+        source_url = str(payload.get("official_source_url", "")).strip()
+        if not source_url:
+            raise ValueError("Baseline scheme must include a non-empty official_source_url.")
+        if payload.get("verification_status") == "unverified":
+            raise ValueError("Cannot register an unverified scheme as a verified baseline.")
         snap = SchemeSnapshot(
             scheme_id=scheme_id,
             name=str(payload.get("name", scheme_id)),
@@ -172,6 +200,8 @@ class SchemeMonitorService:
         drafts: List[NotificationDraft] = []
 
         for profile in consented_profiles:
+            if not profile.preferences.scheme_updates:
+                continue
             result = self.matcher(profile, snapshot.payload)
             if result == "F":
                 continue

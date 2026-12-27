@@ -21,7 +21,10 @@ def verify_profile_api_key(
 ) -> None:
     expected = os.getenv("PROFILE_API_KEY")
     if not expected:
-        return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Profile service is disabled: PROFILE_API_KEY is not configured.",
+        )
     if not x_api_key or not secrets.compare_digest(x_api_key, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -50,6 +53,8 @@ def create_profiles_router(service: Optional[ProfileService] = None) -> APIRoute
             return profile_service.get_profile(user_id)
         except ProfileNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except ConsentRequiredError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
     @router.put("/{user_id}", response_model=UserProfile)
     def update_profile(user_id: str, payload: ProfileUpdateRequest) -> UserProfile:

@@ -25,6 +25,10 @@ class ProfileStore:
 
         raw_key = encryption_key or os.getenv("PROFILE_ENCRYPTION_KEY")
         if raw_key is None:
+            if db_path != ":memory:":
+                raise ValueError(
+                    "PROFILE_ENCRYPTION_KEY must be set for persistent SQLite profile storage."
+                )
             raw_key = Fernet.generate_key()
         elif isinstance(raw_key, str):
             raw_key = raw_key.encode("utf-8")
