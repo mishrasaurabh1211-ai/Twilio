@@ -104,5 +104,10 @@
       "section_or_page": "Eligibility, Benefits & FAQs"
     }
   ],
-  "last_verified": "2026-12-19"
+  "last_verified": "2026-12-19",
+  "localized_benefits_summary": {
+    "en": "One-year renewable term life insurance (1 June to 31 May) at ₹436 per year (pro-rata ₹342/₹228/₹114 for delayed enrolment) offering ₹2 lakh on death due to any cause, with a 30-day lien period for non-accidental deaths.",
+    "hi": "₹436 प्रति वर्ष में एक वर्षीय नवीकरणीय टर्म लाइफ इंश्योरेंस (1 जून से 31 मई; देरी से नामांकन पर प्रो-राटा ₹342/₹228/₹114), जिसमें किसी भी कारण से मृत्यु पर ₹2 लाख का कवर मिलता है (गैर-दुर्घटना मृत्यु के लिए 30 दिन की लियन अवधि लागू)।",
+    "bn": "বছরে ₹৪৩৬ টাকায় এক বছরের নবায়নযোগ্য টার্ম লাইফ ইনস্যুরেন্স (১ জুন থেকে ৩১ মে; দেরিতে নথিভুক্তির ক্ষেত্রে প্রো-রেটা ₹৩৪২/₹২২৮/₹১১৪), যা যেকোনো কারণে মৃত্যুতে ₹২ লক্ষ কভার দেয় (দুর্ঘটনাবিহীন মৃত্যুর ক্ষেত্রে ৩০ দিনের লিয়েন সময়কাল প্রযোজ্য)।"
+  }
 }

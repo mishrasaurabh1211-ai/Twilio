@@ -119,5 +119,10 @@
       "section_or_page": "Eligibility & Benefits"
     }
   ],
-  "last_verified": "2026-12-19"
+  "last_verified": "2026-12-19",
+  "localized_benefits_summary": {
+    "en": "Conditional cash transfer for unmarried girl students in West Bengal: annual scholarship (K1, ages 13–18) and a one-time grant of ₹25,000 (K2, ages 18–19) transferred directly to the student's own bank account.",
+    "hi": "पश्चिम बंगाल की अविवाहित छात्राओं के लिए सशर्त नकद सहायता: वार्षिक छात्रवृत्ति (K1, आयु 13–18 वर्ष) और एकमुश्त ₹25,000 का अनुदान (K2, आयु 18–19 वर्ष) सीधे छात्रा के अपने बैंक खाते में ट्रांसफर।",
+    "bn": "পশ্চিমবঙ্গের অবিবাহিত ছাত্রীদের জন্য শর্তসাপেক্ষ আর্থিক সহায়তা: বার্ষিক বৃত্তি (K1, বয়স ১৩–১৮ বছর) এবং এককালীন ₹২৫,০০০ অনুদান (K2, বয়স ১৮–১৯ বছর) সরাসরি ছাত্রীর নিজস্ব ব্যাংক অ্যাকাউন্টে স্থানান্তর।"
+  }
 }
