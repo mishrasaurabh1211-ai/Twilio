@@ -1,4 +1,4 @@
-"""FastAPI entry point for the M1 voice platform."""
+﻿"""FastAPI entry point for the M1 voice platform."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 
 from app.config import Settings
+from app.profiles import ProfileService, create_profiles_router
 from app.security import valid_http_request
 from app.sessions import ConnectionLimiter, SessionStore
 from app.turns import EchoTurnService, TurnService
@@ -18,7 +19,10 @@ from app.voice.twiml import build_inbound_twiml
 
 
 def create_app(
-    *, settings: Settings | None = None, turn_service: TurnService | None = None
+    *,
+    settings: Settings | None = None,
+    turn_service: TurnService | None = None,
+    profile_service: ProfileService | None = None,
 ) -> FastAPI:
     """Create an injectable application for tests and M2 integration."""
 
@@ -43,9 +47,13 @@ def create_app(
         limiter=limiter,
         turn_service=turn_service or EchoTurnService(),
     )
+    active_profile_service = profile_service or ProfileService()
     app.state.settings = active_settings
     app.state.session_store = store
     app.state.relay = relay
+    app.state.profile_service = active_profile_service
+
+    app.include_router(create_profiles_router(service=active_profile_service))
 
     @app.get("/health")
     async def health() -> dict[str, str]:
