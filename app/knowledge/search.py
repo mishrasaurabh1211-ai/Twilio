@@ -46,6 +46,7 @@ def search_schemes(
             record.category,
             record.jurisdiction,
             record.benefits_summary,
+            *(record.localized_benefits_summary or {}).values(),
             *record.localized_names.values(),
             *record.aliases,
         ]
@@ -78,6 +79,7 @@ def search_schemes(
             "jurisdiction": rec.jurisdiction,
             "category": rec.category,
             "benefits_summary": rec.benefits_summary,
+            "localized_benefits_summary": rec.localized_benefits_summary,
             "application_status": rec.application_status,
             "score": score,
         }

@@ -129,6 +129,7 @@ class SchemeRecord(BaseModel):
     localized_names: Dict[str, str]
     aliases: List[str] = Field(default_factory=list)
     benefits_summary: str
+    localized_benefits_summary: Optional[Dict[str, str]] = None
     verification_status: VerificationStatus
     application_status: ApplicationStatus = "unknown"
     deadline: Optional[str] = None
