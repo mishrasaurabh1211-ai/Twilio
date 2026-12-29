@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import hashlib
 import json
@@ -46,7 +46,7 @@ def _default_matcher(profile: Any, payload: Dict[str, Any]) -> str:
         user_state = attrs.get("state")
         if user_state is None:
             return "U"
-        return "T" if str(user_state).strip().lower() == str(target_state).strip().lower() else "F"
+        return "T" if str(target_state).strip().lower() in ("all", "central", "india") or str(user_state).strip().lower() == str(target_state).strip().lower() else "F"
 
     # Build a validated RuleNode using the real loader models when possible
     def _ensure_evidence(node: Any) -> Any:
@@ -205,11 +205,12 @@ class SchemeMonitorService:
     def approve_staged_update(self, update_id: str, official_source_url: Optional[str] = None) -> SchemeSnapshot:
         staged = self._staged[update_id]
         source_url = (official_source_url or staged.official_source_url or "").strip()
-        if not source_url:
+        if not _is_valid_source_url(source_url):
             raise ValueError(f"Cannot approve staged update '{update_id}' without a non-empty official_source_url.")
         staged = self._staged.pop(update_id)
         payload = dict(staged.proposed_payload)
         payload["official_source_url"] = source_url
+        payload["verification_status"] = "verified"
         snapshot, _ = self.evaluate_candidate(
             staged.scheme_id,
             payload,

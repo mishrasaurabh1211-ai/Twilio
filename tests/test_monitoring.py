@@ -237,3 +237,35 @@ def test_localized_alerts_contain_real_unicode_scripts():
     bn_msg = _format_alert("Lakshmir Bhandar", "https://example.gov.in", "bn", "T")
     assert any("\u0900" <= ch <= "\u097f" for ch in hi_msg), f"Expected Devanagari in {hi_msg!r}"
     assert any("\u0980" <= ch <= "\u09ff" for ch in bn_msg), f"Expected Bengali in {bn_msg!r}"
+
+
+def test_approve_staged_unverified_payload_promotes_cleanly():
+    from app.monitoring.service import SchemeMonitorService
+
+    monitor = SchemeMonitorService()
+    snap, staged = monitor.evaluate_candidate(
+        "s_manual",
+        {
+            "name": "Manual Scheme",
+            "verification_status": "unverified",
+            "official_source_url": "https://example.gov.in/manual",
+            "benefits_summary": "Pending manual review",
+        },
+        verified=False,
+    )
+    assert snap is None
+    assert staged is not None
+
+    approved = monitor.approve_staged_update(staged.update_id)
+    assert approved.scheme_id == "s_manual"
+    assert approved.version == 1
+
+
+def test_default_matcher_central_scheme_fallback():
+    from app.monitoring.service import _default_matcher
+
+    class _DummyProfile:
+        attributes = {"state": "West Bengal"}
+
+    payload = {"state": "central", "name": "PM Scheme"}
+    assert _default_matcher(_DummyProfile(), payload) == "T"
