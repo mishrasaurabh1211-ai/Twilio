@@ -1,8 +1,9 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from typing import List, Optional
 
@@ -34,11 +35,12 @@ class ProfileStore:
             raw_key = raw_key.encode("utf-8")
 
         self._fernet = Fernet(raw_key)
+        self._lock = threading.Lock()
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._init_schema()
 
     def _init_schema(self) -> None:
-        with self._conn:
+        with self._lock, self._conn:
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS user_profiles (
@@ -64,7 +66,7 @@ class ProfileStore:
 
     def save(self, profile: UserProfile) -> UserProfile:
         encrypted = self._encrypt(profile)
-        with self._conn:
+        with self._lock, self._conn:
             self._conn.execute(
                 """
                 INSERT INTO user_profiles (user_id, payload_encrypted, consent_status, sms_enabled, updated_at)
@@ -86,16 +88,17 @@ class ProfileStore:
         return profile
 
     def get(self, user_id: str) -> Optional[UserProfile]:
-        row = self._conn.execute(
-            "SELECT payload_encrypted FROM user_profiles WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT payload_encrypted FROM user_profiles WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
         if row is None:
             return None
         return self._decrypt(row[0])
 
     def delete(self, user_id: str) -> bool:
-        with self._conn:
+        with self._lock, self._conn:
             cursor = self._conn.execute(
                 "DELETE FROM user_profiles WHERE user_id = ?",
                 (user_id,),
@@ -104,15 +107,17 @@ class ProfileStore:
 
     def list_consented(self, sms_only: bool = False) -> List[UserProfile]:
         """Return profiles with granted consent (optionally filtered to SMS opt-in) for Feature B matching."""
-        if sms_only:
-            rows = self._conn.execute(
-                "SELECT payload_encrypted FROM user_profiles WHERE consent_status = 'granted' AND sms_enabled = 1"
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                "SELECT payload_encrypted FROM user_profiles WHERE consent_status = 'granted'"
-            ).fetchall()
+        with self._lock:
+            if sms_only:
+                rows = self._conn.execute(
+                    "SELECT payload_encrypted FROM user_profiles WHERE consent_status = 'granted' AND sms_enabled = 1"
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT payload_encrypted FROM user_profiles WHERE consent_status = 'granted'"
+                ).fetchall()
         return [self._decrypt(row[0]) for row in rows]
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()

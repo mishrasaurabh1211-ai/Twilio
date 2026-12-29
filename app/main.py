@@ -1,4 +1,4 @@
-﻿"""FastAPI entry point for the M1 voice platform."""
+"""FastAPI entry point for the M1 voice platform."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import hashlib
 import json
@@ -48,9 +48,17 @@ def _default_matcher(profile: UserProfile, scheme_payload: Dict[str, Any]) -> st
             if op == "eq":
                 ok = str(actual).strip().lower() == str(expected).strip().lower()
             elif op == "gte":
-                ok = actual >= expected
+                try:
+                    ok = actual >= expected
+                except TypeError:
+                    has_unknown = True
+                    continue
             elif op == "lte":
-                ok = actual <= expected
+                try:
+                    ok = actual <= expected
+                except TypeError:
+                    has_unknown = True
+                    continue
             else:
                 has_unknown = True
                 continue
@@ -102,8 +110,9 @@ class SchemeMonitorService:
         source_url = str(payload.get("official_source_url", "")).strip()
         if not source_url:
             raise ValueError("Baseline scheme must include a non-empty official_source_url.")
-        if payload.get("verification_status") == "unverified":
-            raise ValueError("Cannot register an unverified scheme as a verified baseline.")
+        status = payload.get("verification_status")
+        if status is not None and status != "verified":
+            raise ValueError(f"Cannot register scheme with verification_status={status!r} as a verified baseline.")
         snap = SchemeSnapshot(
             scheme_id=scheme_id,
             name=str(payload.get("name", scheme_id)),
@@ -179,11 +188,17 @@ class SchemeMonitorService:
     def list_pending_reviews(self) -> List[StagedSchemeUpdate]:
         return list(self._staged.values())
 
-    def approve_staged_update(self, update_id: str) -> SchemeSnapshot:
+    def approve_staged_update(self, update_id: str, official_source_url: Optional[str] = None) -> SchemeSnapshot:
+        staged = self._staged[update_id]
+        source_url = (official_source_url or staged.official_source_url or "").strip()
+        if not source_url:
+            raise ValueError(f"Cannot approve staged update '{update_id}' without a non-empty official_source_url.")
         staged = self._staged.pop(update_id)
+        payload = dict(staged.proposed_payload)
+        payload["official_source_url"] = source_url
         snapshot, _ = self.evaluate_candidate(
             staged.scheme_id,
-            staged.proposed_payload,
+            payload,
             verified=True,
             reason=f"Manually approved ({update_id})",
         )
@@ -203,7 +218,7 @@ class SchemeMonitorService:
             if not profile.preferences.scheme_updates:
                 continue
             result = self.matcher(profile, snapshot.payload)
-            if result == "F":
+            if result not in ("T", "U"):
                 continue
             lang = profile.preferences.preferred_language
             drafts.append(

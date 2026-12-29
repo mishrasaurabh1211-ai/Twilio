@@ -1,4 +1,4 @@
-﻿from app.profiles.models import (
+from app.profiles.models import (
     ConsentRecord,
     ConsentStatus,
     ConsentUpdateRequest,

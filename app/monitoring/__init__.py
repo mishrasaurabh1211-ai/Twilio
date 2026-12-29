@@ -1,4 +1,4 @@
-﻿from app.monitoring.models import (
+from app.monitoring.models import (
     ChangeType,
     NotificationDraft,
     SchemeSnapshot,

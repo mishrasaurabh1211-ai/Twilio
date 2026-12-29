@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import uuid
 from typing import Optional
@@ -86,6 +86,8 @@ class ProfileService:
             profile.preferences.sms_enabled = False
             profile.preferences.scheme_updates = False
             profile.preferences.deadline_reminders = False
+            profile.attributes = {}
+            profile.areas_of_interest = []
         profile.updated_at = now
         return self.store.save(profile)
 
