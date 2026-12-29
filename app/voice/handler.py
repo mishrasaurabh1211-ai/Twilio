@@ -7,6 +7,7 @@ import hashlib
 import inspect
 import json
 import logging
+import re
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -14,6 +15,7 @@ from app.config import Settings
 from app.security import valid_websocket_request
 from app.sessions import CallSession, ConnectionLimiter, SessionStore
 from app.turns import TurnService
+from app.voice.languages import AGENT_LOCALE_VOICES, primary_language
 from app.voice.protocol import ProtocolError, completed_prompt, parse_event
 
 
@@ -24,6 +26,19 @@ def _call_tag(call_sid: str) -> str:
     """Create a stable, non-reversible log tag instead of logging call IDs."""
 
     return hashlib.sha256(call_sid.encode("utf-8")).hexdigest()[:10]
+
+
+def _relay_error_code(payload: dict) -> str:
+    """Extract the error number without logging the description or speech tokens."""
+    code = str(payload.get("code", ""))
+    if re.fullmatch(r"[0-9]{5}", code):
+        return code
+    description = payload.get("description")
+    if isinstance(description, str):
+        match = re.search(r"\bcode\s*[:=]\s*([0-9]{5})\b", description)
+        if match:
+            return match.group(1)
+    return "unknown"
 
 
 async def _cancel(task: asyncio.Task[None] | None) -> None:
@@ -93,6 +108,10 @@ class VoiceRelayHandler:
                     turn_id = await self.store.next_turn(session.call_sid)
                     if language:
                         session.language = language
+                    LOGGER.info(
+                        "prompt_completed tag=%s turn=%s chars=%s",
+                        _call_tag(session.call_sid), turn_id, len(utterance),
+                    )
                     response_task = asyncio.create_task(
                         self._respond(
                             websocket=websocket,
@@ -103,17 +122,19 @@ class VoiceRelayHandler:
                         )
                     )
                 elif event.type == "interrupt":
+                    generating = response_task is not None and not response_task.done()
                     await self.store.next_turn(session.call_sid)
                     await _cancel(response_task)
                     response_task = None
                     LOGGER.info(
-                        "call_interrupted tag=%s", _call_tag(session.call_sid)
+                        "call_interrupted tag=%s generation_active=%s",
+                        _call_tag(session.call_sid), generating,
                     )
                 elif event.type == "error":
                     LOGGER.warning(
-                        "relay_error tag=%s description=%s",
+                        "relay_error tag=%s code=%s",
                         _call_tag(session.call_sid),
-                        str(event.payload.get("description", "unknown"))[:200],
+                        _relay_error_code(event.payload),
                     )
                 elif event.type in {"info", "dtmf"}:
                     LOGGER.debug(
@@ -165,6 +186,9 @@ class VoiceRelayHandler:
         turn_id: int,
         utterance: str,
     ) -> None:
+        tag = _call_tag(session.call_sid)
+        input_language = session.language
+        chunks_sent = 0
         try:
             async for token in self.turn_service.stream_reply(session, utterance):
                 if not await self.store.is_current(session.call_sid, turn_id):
@@ -172,6 +196,26 @@ class VoiceRelayHandler:
                 if not token:
                     continue
                 async with send_lock:
+                    # M2 changes session.language before yielding its first
+                    # text chunk. Inline lang controls TTS only; a language
+                    # message also updates STT for subsequent caller turns.
+                    # Keep an existing English recognition accent (e.g. en-US)
+                    # when only the English output locale becomes en-IN.
+                    if (
+                        chunks_sent == 0
+                        and session.language in AGENT_LOCALE_VOICES
+                        and primary_language(session.language)
+                        != primary_language(input_language)
+                    ):
+                        await websocket.send_text(json.dumps({
+                            "type": "language",
+                            "ttsLanguage": session.language,
+                            "transcriptionLanguage": session.language,
+                        }))
+                        LOGGER.info(
+                            "language_switch_requested tag=%s turn=%s locale=%s",
+                            tag, turn_id, session.language,
+                        )
                     await websocket.send_text(
                         json.dumps(
                             {
@@ -183,19 +227,27 @@ class VoiceRelayHandler:
                             }
                         )
                     )
+                    chunks_sent += 1
+                    if chunks_sent == 1:
+                        LOGGER.info("reply_started tag=%s turn=%s", tag, turn_id)
             if not await self.store.is_current(session.call_sid, turn_id):
                 return
             async with send_lock:
                 await websocket.send_text(
                     json.dumps({"type": "text", "token": "", "last": True})
                 )
+            LOGGER.info(
+                "reply_sent tag=%s turn=%s chunks=%s", tag, turn_id, chunks_sent,
+            )
         except asyncio.CancelledError:
+            LOGGER.info(
+                "reply_cancelled tag=%s turn=%s chunks=%s", tag, turn_id, chunks_sent,
+            )
             raise
-        except Exception:
-            LOGGER.exception(
-                "turn_service_error tag=%s turn=%s",
-                _call_tag(session.call_sid),
-                turn_id,
+        except Exception as error:
+            LOGGER.error(
+                "turn_service_error tag=%s turn=%s error_type=%s",
+                tag, turn_id, type(error).__name__,
             )
             if not await self.store.is_current(session.call_sid, turn_id):
                 return
