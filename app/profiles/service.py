@@ -50,47 +50,52 @@ class ProfileService:
         return profile
 
     def get_profile(self, user_id: str) -> UserProfile:
-        profile = self._get_raw(user_id)
-        if profile.consent.status != ConsentStatus.GRANTED:
-            raise ConsentRequiredError("Profile data is unavailable after consent withdrawal.")
-        return profile
+        with self.store._lock:
+            profile = self._get_raw(user_id)
+            if profile.consent.status != ConsentStatus.GRANTED:
+                raise ConsentRequiredError("Profile data is unavailable after consent withdrawal.")
+            return profile
 
     def update_profile(self, user_id: str, req: ProfileUpdateRequest) -> UserProfile:
-        profile = self.get_profile(user_id)
-        if profile.consent.status != ConsentStatus.GRANTED:
-            raise ConsentRequiredError("Cannot update profile attributes after consent withdrawal.")
-        merged = dict(profile.attributes)
-        merged.update(req.attributes)
-        profile.attributes = merged
-        if req.areas_of_interest is not None:
-            profile.areas_of_interest = req.areas_of_interest
-        profile.updated_at = utc_now()
-        return self.store.save(profile)
+        with self.store._lock:
+            profile = self.get_profile(user_id)
+            if profile.consent.status != ConsentStatus.GRANTED:
+                raise ConsentRequiredError("Cannot update profile attributes after consent withdrawal.")
+            merged = dict(profile.attributes)
+            merged.update(req.attributes)
+            profile.attributes = merged
+            if req.areas_of_interest is not None:
+                profile.areas_of_interest = req.areas_of_interest
+            profile.updated_at = utc_now()
+            return self.store.save(profile)
 
     def update_preferences(self, user_id: str, prefs: NotificationPreferences) -> UserProfile:
-        profile = self.get_profile(user_id)
-        if prefs.sms_enabled and profile.consent.status != ConsentStatus.GRANTED:
-            raise ConsentRequiredError("Cannot enable SMS notifications without active consent.")
-        profile.preferences = prefs
-        profile.updated_at = utc_now()
-        return self.store.save(profile)
+        with self.store._lock:
+            profile = self.get_profile(user_id)
+            if prefs.sms_enabled and profile.consent.status != ConsentStatus.GRANTED:
+                raise ConsentRequiredError("Cannot enable SMS notifications without active consent.")
+            profile.preferences = prefs
+            profile.updated_at = utc_now()
+            return self.store.save(profile)
 
     def update_consent(self, user_id: str, req: ConsentUpdateRequest) -> UserProfile:
-        profile = self._get_raw(user_id)
-        now = utc_now()
-        if req.consent_given:
-            profile.consent = ConsentRecord(status=ConsentStatus.GRANTED, timestamp=now, purpose=req.purpose)
-        else:
-            profile.consent = ConsentRecord(status=ConsentStatus.WITHDRAWN, timestamp=now, purpose=req.purpose)
-            # Automatically disable proactive SMS on consent withdrawal
-            profile.preferences.sms_enabled = False
-            profile.preferences.scheme_updates = False
-            profile.preferences.deadline_reminders = False
-            profile.attributes = {}
-            profile.areas_of_interest = []
-        profile.updated_at = now
-        return self.store.save(profile)
+        with self.store._lock:
+            profile = self._get_raw(user_id)
+            now = utc_now()
+            if req.consent_given:
+                profile.consent = ConsentRecord(status=ConsentStatus.GRANTED, timestamp=now, purpose=req.purpose)
+            else:
+                profile.consent = ConsentRecord(status=ConsentStatus.WITHDRAWN, timestamp=now, purpose=req.purpose)
+                # Automatically disable proactive SMS on consent withdrawal
+                profile.preferences.sms_enabled = False
+                profile.preferences.scheme_updates = False
+                profile.preferences.deadline_reminders = False
+                profile.attributes = {}
+                profile.areas_of_interest = []
+            profile.updated_at = now
+            return self.store.save(profile)
 
     def delete_profile(self, user_id: str) -> None:
-        if not self.store.delete(user_id):
-            raise ProfileNotFoundError(f"Profile '{user_id}' not found.")
+        with self.store._lock:
+            if not self.store.delete(user_id):
+                raise ProfileNotFoundError(f"Profile '{user_id}' not found.")

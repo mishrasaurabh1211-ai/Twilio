@@ -188,3 +188,52 @@ def test_default_matcher_handles_nested_any_not_and_in():
     assert _default_matcher({"state": "MH", "student": True}, payload) == "F"
     assert _default_matcher({"state": "WB", "student": False}, payload) == "F"
     assert _default_matcher({"state": "WB"}, payload) == "U"
+
+
+def test_null_source_and_contradictory_verification_blocked():
+    import pytest
+    from app.monitoring.service import SchemeMonitorService
+
+    monitor = SchemeMonitorService()
+
+    # Null or non-http(s) official_source_url must be rejected
+    with pytest.raises(ValueError):
+        monitor.register_baseline(
+            "s_null",
+            {
+                "verification_status": "verified",
+                "official_source_url": None,
+                "benefits_summary": "test",
+            },
+        )
+    with pytest.raises(ValueError):
+        monitor.register_baseline(
+            "s_bad_url",
+            {
+                "verification_status": "verified",
+                "official_source_url": "not-a-url",
+                "benefits_summary": "test",
+            },
+        )
+
+    # evaluate_candidate(..., verified=True) must stage contradictory unverified payloads
+    snap, staged = monitor.evaluate_candidate(
+        "s_contra",
+        {
+            "verification_status": "unverified",
+            "official_source_url": "https://example.gov.in/scheme",
+            "benefits_summary": "Contradictory",
+        },
+        verified=True,
+    )
+    assert snap is None
+    assert staged is not None
+
+
+def test_localized_alerts_contain_real_unicode_scripts():
+    from app.monitoring.service import _format_alert
+
+    hi_msg = _format_alert("Lakshmir Bhandar", "https://example.gov.in", "hi", "T")
+    bn_msg = _format_alert("Lakshmir Bhandar", "https://example.gov.in", "bn", "T")
+    assert any("\u0900" <= ch <= "\u097f" for ch in hi_msg), f"Expected Devanagari in {hi_msg!r}"
+    assert any("\u0980" <= ch <= "\u09ff" for ch in bn_msg), f"Expected Bengali in {bn_msg!r}"

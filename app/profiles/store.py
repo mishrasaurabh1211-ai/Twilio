@@ -35,7 +35,7 @@ class ProfileStore:
             raw_key = raw_key.encode("utf-8")
 
         self._fernet = Fernet(raw_key)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self._init_schema()
 

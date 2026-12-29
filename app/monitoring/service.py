@@ -72,6 +72,13 @@ def _default_matcher(profile: Any, payload: Dict[str, Any]) -> str:
         return "U"
 
 
+
+def _is_valid_source_url(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    stripped = value.strip()
+    return stripped.startswith(("http://", "https://")) and len(stripped) > 10
+
 def _format_alert(scheme_name: str, source_url: str, lang: str, eligibility_status: str) -> str:
     prefix = (
         f"You may be eligible for {scheme_name}"
@@ -80,15 +87,15 @@ def _format_alert(scheme_name: str, source_url: str, lang: str, eligibility_stat
     )
     if lang == "hi":
         prefix = (
-            f"à¤†à¤ª {scheme_name} à¤•à¥‡ à¤²à¤¿à¤ à¤ªà¤¾à¤¤à¥à¤° à¤¹à¥‹ à¤¸à¤•à¤¤à¥‡ à¤¹à¥ˆà¤‚"
+            f"आप {scheme_name} के लिए पात्र हो सकते हैं"
             if eligibility_status == "T"
-            else f"{scheme_name} à¤•à¥‡ à¤²à¤¿à¤ à¤¨à¤¯à¤¾ à¤…à¤ªà¤¡à¥‡à¤Ÿ (à¤ªà¤¾à¤¤à¥à¤°à¤¤à¤¾ à¤•à¥€ à¤ªà¥à¤·à¥à¤Ÿà¤¿ à¤†à¤µà¤¶à¥à¤¯à¤• à¤¹à¥ˆ)"
+            else f"{scheme_name} के लिए नया अपडेट (पात्रता की पुष्टि आवश्यक है)"
         )
     elif lang == "bn":
         prefix = (
-            f"à¦†à¦ªà¦¨à¦¿ {scheme_name}-à¦à¦° à¦œà¦¨à§à¦¯ à¦¯à§‹à¦—à§à¦¯ à¦¹à¦¤à§‡ à¦ªà¦¾à¦°à§‡à¦¨"
+            f"আপনি {scheme_name}-এর জন্য যোগ্য হতে পারেন"
             if eligibility_status == "T"
-            else f"{scheme_name}-à¦à¦° à¦¨à¦¤à§à¦¨ à¦†à¦ªà¦¡à§‡à¦Ÿ (à¦¯à§‹à¦—à§à¦¯à¦¤à¦¾ à¦¯à¦¾à¦šà¦¾à¦‡ à¦ªà§à¦°à¦¯à¦¼à§‹à¦œà¦¨)"
+            else f"{scheme_name}-এর নতুন আপডেট (যোগ্যতা যাচাই প্রয়োজন)"
         )
     return f"{prefix}. Official source: {source_url}"
 
@@ -110,9 +117,10 @@ class SchemeMonitorService:
 
     def register_baseline(self, scheme_id: str, payload: Dict[str, Any]) -> SchemeSnapshot:
         """Seed the versioned registry with an already-verified scheme record."""
-        source_url = str(payload.get("official_source_url", "")).strip()
-        if not source_url:
-            raise ValueError("Baseline scheme must include a non-empty official_source_url.")
+        raw_url = payload.get("official_source_url")
+        if not _is_valid_source_url(raw_url):
+            raise ValueError("Baseline scheme must include a valid http(s) official_source_url.")
+        source_url = raw_url.strip()
         status = payload.get("verification_status")
         if status is not None and status != "verified":
             raise ValueError(f"Cannot register scheme with verification_status={status!r} as a verified baseline.")
@@ -142,7 +150,10 @@ class SchemeMonitorService:
         - Verified new/changed records update the registry and preserve the previous version.
         """
         candidate_hash = compute_content_hash(candidate_payload)
-        source_url = str(candidate_payload.get("official_source_url") or "").strip()
+        raw_url = candidate_payload.get("official_source_url")
+        source_url = raw_url.strip() if _is_valid_source_url(raw_url) else ""
+        explicit_status = candidate_payload.get("verification_status")
+        is_verified = bool(verified) and (explicit_status is None or explicit_status == "verified")
         current = self._registry.get(scheme_id)
 
         if current is not None and current.content_hash == candidate_hash:
@@ -155,7 +166,7 @@ class SchemeMonitorService:
             else diff_payloads(current.payload, candidate_payload)
         )
 
-        if not verified or not source_url:
+        if not is_verified or not source_url:
             staged = StagedSchemeUpdate(
                 update_id=f"upd_{uuid.uuid4().hex[:10]}",
                 scheme_id=scheme_id,
