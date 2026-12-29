@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import hashlib
 import json
@@ -29,66 +29,69 @@ def diff_payloads(old_payload: Dict[str, Any], new_payload: Dict[str, Any]) -> L
     return sorted(k for k in all_keys if old_payload.get(k) != new_payload.get(k))
 
 
-def _default_matcher(profile: UserProfile, scheme_payload: Dict[str, Any]) -> str:
-    """
-    Deterministic tri-state matcher returning 'T', 'F', or 'U'.
-    Evaluates eligibility.all rules when present; preserves unknown ('U') as unknown.
-    """
-    eligibility = scheme_payload.get("eligibility")
-    if isinstance(eligibility, dict) and isinstance(eligibility.get("all"), list):
-        has_unknown = False
-        for rule in eligibility["all"]:
-            field = rule.get("field")
-            op = rule.get("op")
-            expected = rule.get("value")
-            if field not in profile.attributes or profile.attributes.get(field) is None:
-                has_unknown = True
-                continue
-            actual = profile.attributes.get(field)
-            if op == "eq":
-                ok = str(actual).strip().lower() == str(expected).strip().lower()
-            elif op == "gte":
-                try:
-                    ok = actual >= expected
-                except TypeError:
-                    has_unknown = True
-                    continue
-            elif op == "lte":
-                try:
-                    ok = actual <= expected
-                except TypeError:
-                    has_unknown = True
-                    continue
-            else:
-                has_unknown = True
-                continue
-            if not ok:
-                return "F"
-        return "U" if has_unknown else "T"
+def _default_matcher(profile: Any, payload: Dict[str, Any]) -> str:
+    """Delegate scheme matching to M3's deterministic tri-state evaluator."""
+    from app.eligibility.evaluator import _eval_node
+    from app.knowledge.loader import AtomicRule, RuleGroup
 
-    required_state = scheme_payload.get("state")
-    user_state = profile.attributes.get("state")
-    if required_state and str(required_state).lower() not in ("all", "central", "india"):
+    attrs = getattr(profile, "attributes", None)
+    if attrs is None:
+        attrs = profile if isinstance(profile, dict) else {}
+
+    eligibility = payload.get("eligibility")
+    if not eligibility:
+        target_state = payload.get("state")
+        if target_state is None:
+            return "U"
+        user_state = attrs.get("state")
         if user_state is None:
             return "U"
-        if str(user_state).strip().lower() != str(required_state).strip().lower():
-            return "F"
-    return "T" if user_state is not None else "U"
+        return "T" if str(user_state).strip().lower() == str(target_state).strip().lower() else "F"
+
+    # Build a validated RuleNode using the real loader models when possible
+    def _ensure_evidence(node: Any) -> Any:
+        if isinstance(node, dict):
+            if "field" in node and "op" in node:
+                d = dict(node)
+                d.setdefault("evidence_ref", "monitoring")
+                d.setdefault("id", d["field"])
+                return d
+            return {k: _ensure_evidence(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [_ensure_evidence(x) for x in node]
+        return node
+
+    try:
+        sanitized = _ensure_evidence(eligibility)
+        if "field" in sanitized and "op" in sanitized:
+            node = AtomicRule.model_validate(sanitized)
+        else:
+            node = RuleGroup.model_validate(sanitized)
+        return _eval_node(node, attrs, [], set(), [])
+    except Exception:
+        return "U"
 
 
-def _format_alert(scheme_name: str, url: str, language: str, status: str) -> str:
-    if status == "U":
-        if language == "hi":
-            return f"Haq Mera AI अपडेट: '{scheme_name}' में बदलाव हुआ है। पात्रता की पुष्टि के लिए कॉल करें: {url}"
-        if language == "bn":
-            return f"Haq Mera AI আপডেট: '{scheme_name}' প্রকল্পে পরিবর্তন হয়েছে। যোগ্যতা যাচাই করতে কল করুন: {url}"
-        return f"Haq Mera AI alert: '{scheme_name}' has an update. More info is needed to confirm eligibility: {url}"
+def _format_alert(scheme_name: str, source_url: str, lang: str, eligibility_status: str) -> str:
+    prefix = (
+        f"You may be eligible for {scheme_name}"
+        if eligibility_status == "T"
+        else f"New update for {scheme_name} (eligibility needs more details)"
+    )
+    if lang == "hi":
+        prefix = (
+            f"à¤†à¤ª {scheme_name} à¤•à¥‡ à¤²à¤¿à¤ à¤ªà¤¾à¤¤à¥à¤° à¤¹à¥‹ à¤¸à¤•à¤¤à¥‡ à¤¹à¥ˆà¤‚"
+            if eligibility_status == "T"
+            else f"{scheme_name} à¤•à¥‡ à¤²à¤¿à¤ à¤¨à¤¯à¤¾ à¤…à¤ªà¤¡à¥‡à¤Ÿ (à¤ªà¤¾à¤¤à¥à¤°à¤¤à¤¾ à¤•à¥€ à¤ªà¥à¤·à¥à¤Ÿà¤¿ à¤†à¤µà¤¶à¥à¤¯à¤• à¤¹à¥ˆ)"
+        )
+    elif lang == "bn":
+        prefix = (
+            f"à¦†à¦ªà¦¨à¦¿ {scheme_name}-à¦à¦° à¦œà¦¨à§à¦¯ à¦¯à§‹à¦—à§à¦¯ à¦¹à¦¤à§‡ à¦ªà¦¾à¦°à§‡à¦¨"
+            if eligibility_status == "T"
+            else f"{scheme_name}-à¦à¦° à¦¨à¦¤à§à¦¨ à¦†à¦ªà¦¡à§‡à¦Ÿ (à¦¯à§‹à¦—à§à¦¯à¦¤à¦¾ à¦¯à¦¾à¦šà¦¾à¦‡ à¦ªà§à¦°à¦¯à¦¼à§‹à¦œà¦¨)"
+        )
+    return f"{prefix}. Official source: {source_url}"
 
-    if language == "hi":
-        return f"Haq Mera AI अपडेट: '{scheme_name}' आपके लिए प्रासंगिक हो सकती है। आधिकारिक लिंक: {url}"
-    if language == "bn":
-        return f"Haq Mera AI আপডেট: '{scheme_name}' আপনার জন্য প্রযোজ্য হতে পারে। অফিসিয়াল লিঙ্ক: {url}"
-    return f"Haq Mera AI alert: '{scheme_name}' may match your profile. Official source: {url}"
 
 
 class SchemeMonitorService:
@@ -139,7 +142,7 @@ class SchemeMonitorService:
         - Verified new/changed records update the registry and preserve the previous version.
         """
         candidate_hash = compute_content_hash(candidate_payload)
-        source_url = str(candidate_payload.get("official_source_url", ""))
+        source_url = str(candidate_payload.get("official_source_url") or "").strip()
         current = self._registry.get(scheme_id)
 
         if current is not None and current.content_hash == candidate_hash:

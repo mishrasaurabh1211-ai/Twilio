@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import pytest
 from fastapi import FastAPI
@@ -151,3 +151,77 @@ def test_delete_profile(client: TestClient) -> None:
 def test_unauthorized_access_rejected(client: TestClient) -> None:
     resp = client.get("/api/profiles/usr_doesnotexist")
     assert resp.status_code == 401
+
+
+def test_unset_api_key_returns_503(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.profiles.router import create_profiles_router
+    from app.profiles.service import ProfileService
+    from app.profiles.store import ProfileStore
+
+    monkeypatch.delenv("PROFILE_API_KEY", raising=False)
+    store = ProfileStore(db_path=":memory:")
+    svc = ProfileService(store=store)
+    app = FastAPI()
+    app.include_router(create_profiles_router(svc))
+    client = TestClient(app)
+    resp = client.get("/api/profiles/user-1")
+    assert resp.status_code == 503
+
+
+def test_persistent_sqlite_requires_encryption_key(tmp_path, monkeypatch):
+    import pytest
+    from cryptography.fernet import Fernet
+    from app.profiles.store import ProfileStore
+
+    db_file = str(tmp_path / "profiles.db")
+    monkeypatch.delenv("PROFILE_ENCRYPTION_KEY", raising=False)
+    with pytest.raises((ValueError, RuntimeError)):
+        ProfileStore(db_path=db_file)
+
+    key = Fernet.generate_key().decode("utf-8")
+    store = ProfileStore(db_path=db_file, encryption_key=key)
+    store.close()
+
+
+def test_strict_bool_rejects_string_consent_and_get_after_withdrawal(monkeypatch):
+    monkeypatch.setenv("PROFILE_API_KEY", "test-key")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.profiles.router import create_profiles_router
+    from app.profiles.service import ProfileService
+    from app.profiles.store import ProfileStore
+
+    store = ProfileStore(db_path=":memory:")
+    svc = ProfileService(store=store)
+    app = FastAPI()
+    app.include_router(create_profiles_router(svc))
+    client = TestClient(app)
+    headers = {"X-API-Key": "test-key"}
+
+    bad = client.post(
+        "/api/profiles",
+        json={"user_id": "u-str", "consent_given": "yes", "attributes": {"state": "WB"}},
+        headers=headers,
+    )
+    assert bad.status_code == 422
+
+    created = client.post(
+        "/api/profiles",
+        json={"user_id": "u-wd", "consent_given": True, "attributes": {"state": "WB"}},
+        headers=headers,
+    )
+    assert created.status_code in (200, 201)
+    user_id = created.json()["user_id"]
+
+    wd = client.post(
+        f"/api/profiles/{user_id}/consent",
+        json={"consent_given": False},
+        headers=headers,
+    )
+    assert wd.status_code == 200
+    assert wd.json().get("attributes", {}) == {}
+
+    after = client.get(f"/api/profiles/{user_id}", headers=headers)
+    assert after.status_code == 403

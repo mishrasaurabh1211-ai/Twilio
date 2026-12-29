@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from app.contracts import ALLOWED_FIELDS
 from app.monitoring import ChangeType, SchemeMonitorService, UpdateStatus
@@ -98,3 +98,93 @@ def test_matching_and_consent_gated_alerts_treat_unknown_as_eligible_to_notify()
         assert all("https://socialsecurity.wb.gov.in/" in d.message for d in drafts)
     else:
         assert all(d.eligibility_status == "U" for d in drafts)
+
+
+def test_register_baseline_rejects_unverified_or_empty_url():
+    import pytest
+    from app.monitoring.service import SchemeMonitorService
+
+    monitor = SchemeMonitorService()
+    with pytest.raises(ValueError):
+        monitor.register_baseline(
+            "s1",
+            {
+                "verification_status": "unverified",
+                "official_source_url": "https://example.gov.in",
+                "benefits_summary": "test",
+            },
+        )
+    with pytest.raises(ValueError):
+        monitor.register_baseline(
+            "s2",
+            {
+                "verification_status": "verified",
+                "official_source_url": "   ",
+                "benefits_summary": "test",
+            },
+        )
+
+
+def test_approve_staged_update_rejects_empty_url_without_popping():
+    import pytest
+    from app.monitoring.service import SchemeMonitorService
+
+    monitor = SchemeMonitorService()
+    _, staged = monitor.evaluate_candidate(
+        "s_new",
+        {
+            "verification_status": "verified",
+            "official_source_url": "   ",
+            "benefits_summary": "New scheme",
+        },
+        verified=True,
+    )
+    assert staged is not None
+    with pytest.raises(ValueError):
+        monitor.approve_staged_update(staged.update_id)
+    assert staged.update_id in monitor._staged
+
+
+def test_scheme_updates_false_suppresses_alerts():
+    from app.monitoring.service import SchemeMonitorService
+    from app.profiles.service import ProfileService
+    from app.profiles.store import ProfileStore
+
+    store = ProfileStore(db_path=":memory:")
+    svc = ProfileService(store=store)
+    _make_profile(svc, sms_enabled=True, state="WB", lang="en")
+    p = store.list_consented(sms_only=True)[0]
+    p.preferences.scheme_updates = False
+    store.save(p)
+
+    monitor = SchemeMonitorService(profile_store=store)
+    monitor.register_baseline(
+        "s_wb",
+        {
+            "verification_status": "verified",
+            "official_source_url": "https://example.gov.in",
+            "benefits_summary": "WB grant",
+            "eligibility": {
+                "all": [{"id": "r1", "field": "age", "op": "gte", "value": 18, "evidence_ref": "e1"}]
+            },
+        },
+    )
+    alerts = monitor.match_and_draft_alerts("s_wb")
+    assert alerts == []
+
+
+def test_default_matcher_handles_nested_any_not_and_in():
+    from app.monitoring.service import _default_matcher
+
+    payload = {
+        "eligibility": {
+            "all": [
+                {"id": "r1", "field": "state", "op": "in", "value": ["WB", "BR"], "evidence_ref": "e1"},
+                {"not": {"id": "r2", "field": "student", "op": "eq", "value": False, "evidence_ref": "e2"}},
+            ]
+        }
+    }
+    assert _default_matcher({"state": "WB", "student": True}, payload) == "T"
+    assert _default_matcher({"state": "MH", "student": True}, payload) == "F"
+    assert _default_matcher({"state": "WB", "student": False}, payload) == "F"
+    assert _default_matcher({"state": "WB"}, payload) == "U"
