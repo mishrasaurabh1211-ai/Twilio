@@ -111,5 +111,10 @@
       "section_or_page": "Eligibility, Benefits & Documents"
     }
   ],
-  "last_verified": "2026-12-19"
+  "last_verified": "2026-12-19",
+  "localized_benefits_summary": {
+    "en": "Government-backed savings scheme for a girl child with 8.2% annual interest (Oct–Dec 2026 quarter, subject to quarterly reset), deposits of ₹250 to ₹1,50,000 per financial year for 15 years, maturity at 21 years from opening (or on marriage after age 18), partial withdrawal up to 50% for higher education after age 18/Class 10, and EEE tax benefits.",
+    "hi": "बालिका के लिए 8.2% वार्षिक ब्याज (अक्टूबर–दिसंबर 2026 तिमाही, त्रैमासिक संशोधन के अधीन) वाली सरकारी बचत योजना; 15 वर्षों तक ₹250 से ₹1,50,000 प्रति वित्त वर्ष जमा, खाता खुलने से 21 वर्ष बाद (या 18 वर्ष के बाद विवाह पर) परिपक्वता, 18 वर्ष/कक्षा 10 के बाद उच्च शिक्षा हेतु 50% तक आंशिक निकासी और EEE कर लाभ।",
+    "bn": "কন্যা সন্তানের জন্য ৮.২% বার্ষিক সুদের (অক্টোবর–ডিসেম্বর ২০২৬ ত্রৈমাসিক, ত্রৈমাসিক সংশোধন সাপেক্ষে) সরকারি সঞ্চয় প্রকল্প; ১৫ বছর ধরে প্রতি অর্থবর্ষে ₹২৫০ থেকে ₹১,৫০,০০০ জমা, অ্যাকাউন্ট খোলার ২১ বছর পর (বা ১৮ বছর বয়সের পর বিবাহে) মেয়াদপূর্তি, ১৮ বছর/দশম শ্রেণির পর উচ্চশিক্ষার জন্য ৫০% পর্যন্ত আংশিক উত্তোলন এবং EEE কর সুবিধা।"
+  }
 }
