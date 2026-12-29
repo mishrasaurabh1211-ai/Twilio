@@ -113,6 +113,7 @@ class SchemeCandidate(BaseModel):
     jurisdiction: str
     category: str
     benefits_summary: str
+    localized_benefits_summary: Optional[Dict[str, str]] = None
     application_status: ApplicationStatus
     score: int
 
