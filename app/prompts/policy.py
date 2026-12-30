@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from app.contracts import ActionPlanResult, AssessmentResult, Language
 
@@ -20,9 +20,18 @@ Rules:
 """
 
 _PROHIBITED_PATTERNS = [
-    re.compile(r"\baadhaar\b|\baadhar\b", re.IGNORECASE),
-    re.compile(r"\bbank\s+account\b|\bifsc\b|\baccount\s+number\b", re.IGNORECASE),
-    re.compile(r"\botp\b|\bcvv\b|\batm\s+pin\b", re.IGNORECASE),
+    re.compile(r"\b(?:aadhaar|aadhar)\s+(?:number|no\.?|digits?|id)\b", re.IGNORECASE),
+    re.compile(r"\b(?:bank\s+)?account\s+number\b", re.IGNORECASE),
+    re.compile(r"\bcvv\b|\batm\s+pin\b|\bdebit\s+card\s+pin\b|\bupi\s+pin\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:tell|share|give|provide|enter|read|dictate|send|say|confirm|state)\b"
+        r"[^.?!\n]{0,60}\b(?:aadhaar|aadhar|bank\s+account|ifsc|otp|pin|cvv)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:what\s+is|what's)\s+your\s+(?:aadhaar|aadhar|bank\s+account|ifsc|otp|pin|cvv)\b",
+        re.IGNORECASE,
+    ),
 ]
 
 FIELD_QUESTIONS: Dict[str, Dict[Language, str]] = {
@@ -282,9 +291,20 @@ def question_for_field(field: str, language: Language = Language.EN) -> str:
     return f"Could you share your {readable}?"
 
 
+def _ensure_sentence_end(text: str, language: Language) -> str:
+    cleaned = text.strip()
+    if not cleaned:
+        return ""
+    if cleaned[-1] in ".?!।":
+        return cleaned
+    return f"{cleaned}{'।' if language in (Language.HI, Language.BN) else '.'}"
+
+
 def render_eligible_summary(
     plan: ActionPlanResult,
     language: Language = Language.EN,
+    *,
+    benefits_summary: Optional[str] = None,
 ) -> str:
     """Grounded spoken reply constructed strictly from M3's validated ActionPlanResult."""
     lang_key = language.value.split("-")[0]
@@ -294,13 +314,34 @@ def render_eligible_summary(
         first.localized_names.get("en", first.scheme_id),
     )
 
-    doc_hint = ""
-    if first.documents.mandatory:
-        top_docs = ", ".join(first.documents.mandatory[:3])
-        doc_hint = f" Keep {top_docs} ready."
+    benefit_clause = ""
+    if benefits_summary and benefits_summary.strip():
+        benefit_clause = f"{_ensure_sentence_end(benefits_summary, language)} "
 
+    top_docs = ", ".join(first.documents.mandatory[:3]) if first.documents.mandatory else ""
+
+    if language == Language.HI:
+        doc_hint = f" आवश्यक दस्तावेज़ तैयार रखें: {top_docs}।" if top_docs else ""
+        return (
+            f"आपके बताए गए विवरण के आधार पर आप {scheme_name} के लिए संभावित रूप से पात्र प्रतीत होते हैं। "
+            f"{benefit_clause}"
+            f"यह एक प्रारंभिक पात्रता जाँच है, आधिकारिक सरकारी स्वीकृति नहीं।{doc_hint} "
+            f"क्या आप चाहेंगे कि मैं इस योजना के दस्तावेज़ और अगले कदम एसएमएस से भेज दूँ?"
+        )
+
+    if language == Language.BN:
+        doc_hint = f" প্রয়োজনীয় নথি প্রস্তুত রাখুন: {top_docs}।" if top_docs else ""
+        return (
+            f"আপনার দেওয়া তথ্য অনুযায়ী আপনি {scheme_name}-এর জন্য সম্ভাব্য যোগ্য বলে মনে হচ্ছে। "
+            f"{benefit_clause}"
+            f"এটি একটি প্রাথমিক যোগ্যতা যাচাই, সরকারি অনুমোদন নয়।{doc_hint} "
+            f"আপনি কি চান যে আমি এই প্রকল্পের নথিপত্র এবং পরবর্তী ধাপগুলো এসএমএস-এ পাঠাই?"
+        )
+
+    doc_hint = f" Keep {top_docs} ready." if top_docs else ""
     return (
         f"Based on what you shared, you appear potentially eligible for {scheme_name}. "
+        f"{benefit_clause}"
         f"{PRELIMINARY_DISCLAIMER}{doc_hint} "
         f"Would you like me to send the document checklist and next steps by SMS?"
     )
@@ -309,6 +350,7 @@ def render_eligible_summary(
 def render_ineligible_summary(
     assessments: List[AssessmentResult],
     scheme_names: Dict[str, str],
+    language: Language = Language.EN,
 ) -> str:
     """Grounded explanation referencing only failed rule fields when verdict is appears_ineligible."""
     primary = assessments[0]
@@ -316,6 +358,20 @@ def render_ineligible_summary(
     failed_fields = sorted(
         {t.field.replace("_", " ") for t in primary.traces if t.result == "F"}
     )
+    if language == Language.HI:
+        reason = f" ({', '.join(failed_fields)} के आधार पर)" if failed_fields else ""
+        return (
+            f"आपके विवरण के आधार पर आप {name} के लिए अपात्र प्रतीत होते हैं{reason}। "
+            f"यह एक प्रारंभिक पात्रता जाँच है, आधिकारिक सरकारी स्वीकृति नहीं। "
+            f"क्या आप किसी अन्य योजना की जाँच करना या कोई जानकारी सुधारना चाहेंगे?"
+        )
+    if language == Language.BN:
+        reason = f" ({', '.join(failed_fields)}-এর ভিত্তিতে)" if failed_fields else ""
+        return (
+            f"আপনার তথ্য অনুযায়ী আপনি {name}-এর জন্য অযোগ্য বলে মনে হচ্ছে{reason}। "
+            f"এটি একটি প্রাথমিক যোগ্যতা যাচাই, সরকারি অনুমোদন নয়। "
+            f"আপনি কি অন্য কোনো প্রকল্প যাচাই করতে বা কোনো তথ্য সংশোধন করতে চান?"
+        )
     reason = (
         f" based on {', '.join(failed_fields)}" if failed_fields else ""
     )

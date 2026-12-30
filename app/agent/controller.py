@@ -9,12 +9,15 @@ from app.contracts import (
     ConsentState,
     ConversationMessage,
     DialogueStage,
+    Language,
     ReplyChunk,
+    SendState,
     SessionState,
     SlotStatus,
     TurnOutput,
 )
 from app.knowledge.loader import ALLOWED_FIELDS
+from app.messaging.fallback import build_consent_response, format_spoken_plan
 from app.prompts.policy import (
     PRELIMINARY_DISCLAIMER,
     contains_prohibited_request,
@@ -132,25 +135,57 @@ class DialogueController:
         # 2. Consent resolution (only when no profile correction invalidated the plan)
         if session.stage == DialogueStage.CONFIRMING_SMS and not slot_changed:
             if interp.intent == "consent_yes" and session.action_plan is not None:
+                plan = session.action_plan
+                if session.send_state != SendState.NOT_SENT:
+                    session.stage = DialogueStage.EXPLAINING
+                    dup_reply = {
+                        Language.HI: "इस कार्य-योजना के लिए एसएमएस अनुरोध पहले ही दर्ज किया जा चुका है। यदि आप चाहें तो मैं चरण बोलकर दोहरा सकता हूँ।",
+                        Language.BN: "এই কর্মপরিকল্পনার জন্য এসএমএস অনুরোধ ইতিমধ্যেই নথিভুক্ত হয়েছে। আপনি চাইলে আমি ধাপগুলো মুখে বলে শোনাতে পারি।",
+                    }.get(
+                        session.language,
+                        "An SMS request for this action plan has already been recorded. "
+                        "Let me know if you would like me to read the steps aloud.",
+                    )
+                    return self._build_output(session, dup_reply)
+
                 session.consent_state = ConsentState.GRANTED
-                session.consented_plan_revision = session.action_plan.plan_revision
+                session.consented_plan_revision = plan.plan_revision
                 if session.can_dispatch_sms():
+                    reply = build_consent_response(
+                        session,
+                        expected_profile_revision=session.profile.revision,
+                        expected_plan_revision=plan.plan_revision,
+                    )
                     return self._build_output(
                         session,
-                        "Great, I am sending the verified document checklist and next steps by SMS now.",
+                        reply,
                         proposed_action="send_sms",
-                        plan_revision=session.action_plan.plan_revision,
+                        plan_revision=plan.plan_revision,
                     )
-                return self._build_output(
-                    session,
+
+                session.stage = DialogueStage.EXPLAINING
+                unverified_intro = {
+                    Language.HI: "इस नंबर के सत्यापित न होने के कारण मैं अभी एसएमएस नहीं भेज सकता। मैं आपको अगले कदम बोलकर बता देता हूँ।",
+                    Language.BN: "এই নম্বরটি যাচাই না থাকায় আমি এখন এসএমএস পাঠাতে পারছি না। আমি আপনাকে পরবর্তী ধাপগুলো মুখে বলে দিচ্ছি।",
+                }.get(
+                    session.language,
                     "I cannot send an SMS right now because this phone number is not verified for delivery. "
-                    "You can visit your nearest government facilitation office with the listed documents.",
+                    "Here are the application steps by voice instead.",
                 )
+                spoken = format_spoken_plan(plan, session.language)
+                return self._build_output(session, f"{unverified_intro}\n{spoken}")
 
             if interp.intent == "consent_no":
                 session.consent_state = ConsentState.DECLINED
                 session.consented_plan_revision = None
                 session.stage = DialogueStage.EXPLAINING
+                if session.action_plan is not None:
+                    reply = build_consent_response(
+                        session,
+                        expected_profile_revision=session.profile.revision,
+                        expected_plan_revision=session.action_plan.plan_revision,
+                    )
+                    return self._build_output(session, reply)
                 return self._build_output(
                     session,
                     "No problem, I will not send an SMS. "
@@ -209,9 +244,18 @@ class DialogueController:
             session.stage = DialogueStage.CONFIRMING_SMS
             session.consent_state = ConsentState.PENDING
             session.consented_plan_revision = None
+            lang_code = session.language.value.split("-")[0]
+            benefits_summary = self._toolkit.scheme_benefits_summary(
+                plan.actionable_schemes[0].scheme_id,
+                lang_code,
+            )
             return self._build_output(
                 session,
-                render_eligible_summary(plan, session.language),
+                render_eligible_summary(
+                    plan,
+                    session.language,
+                    benefits_summary=benefits_summary,
+                ),
                 plan_revision=plan.plan_revision,
             )
 
@@ -239,7 +283,7 @@ class DialogueController:
             prefix = "I have updated your details. " if slot_changed else ""
             return self._build_output(
                 session,
-                f"{prefix}{render_ineligible_summary(ineligible, names)}",
+                f"{prefix}{render_ineligible_summary(ineligible, names, session.language)}",
             )
 
         # 6d. Undetermined (e.g., unverified scheme rules)

@@ -79,3 +79,20 @@ class AgentToolkit:
             lang_code,
             record.localized_names.get("en", scheme_id),
         )
+
+    def scheme_benefits_summary(
+        self,
+        scheme_id: str,
+        lang_code: str = "en",
+    ) -> Optional[str]:
+        record = self._registry.get(scheme_id)
+        if record is None:
+            return None
+        if record.localized_benefits_summary:
+            localized = record.localized_benefits_summary.get(lang_code)
+            if localized:
+                return localized
+            fallback_en = record.localized_benefits_summary.get("en")
+            if fallback_en:
+                return fallback_en
+        return record.benefits_summary or None
