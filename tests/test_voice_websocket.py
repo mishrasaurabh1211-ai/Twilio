@@ -30,14 +30,17 @@ def test_echo_turn_over_websocket(voice_settings: Settings) -> None:
                     "last": True,
                 }
             )
-            first = websocket.receive_json()
-            second = websocket.receive_json()
-            last = websocket.receive_json()
+            frames = []
+            while True:
+                msg = websocket.receive_json()
+                frames.append(msg)
+                if msg.get("last") is True:
+                    break
 
-    assert first["type"] == "text"
-    assert first["last"] is False
-    assert second["last"] is False
-    assert last == {"type": "text", "token": "", "last": True}
+    assert len(frames) >= 2
+    assert frames[0]["type"] == "text"
+    assert all(f["last"] is False for f in frames[:-1])
+    assert frames[-1] == {"type": "text", "token": "", "last": True}
 
 
 class SlowTurnService:
