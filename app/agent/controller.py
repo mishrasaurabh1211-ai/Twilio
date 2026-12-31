@@ -6,6 +6,7 @@ from typing import Optional
 from app.agent.provider import LLMProvider
 from app.agent.tools import AgentToolkit
 from app.contracts import (
+    ActionPlanResult,
     ConsentState,
     ConversationMessage,
     DialogueStage,
@@ -33,6 +34,71 @@ class DialogueController:
     def __init__(self, toolkit: AgentToolkit, provider: LLMProvider) -> None:
         self._toolkit = toolkit
         self._provider = provider
+
+    @staticmethod
+    def _sms_unavailable_notice(session: SessionState, plan: ActionPlanResult) -> str:
+        """Explain why another SMS cannot be sent on this call without misstating send status."""
+        same_plan = session.consented_plan_revision == plan.plan_revision
+        lang = session.language
+
+        if session.send_state == SendState.FAILED:
+            return {
+                Language.HI: (
+                    "इस कार्य-योजना के लिए एसएमएस प्रयास विफल रहा, इसलिए मैं आपको अगले कदम बोलकर बता रहा हूँ।"
+                    if same_plan
+                    else "इस कॉल के दौरान पहले का एसएमएस प्रयास विफल रहा था, इसलिए मैं इस कॉल पर दूसरा एसएमएस नहीं भेज सकता। मैं आपको इस योजना के अगले कदम बोलकर बता रहा हूँ।"
+                ),
+                Language.BN: (
+                    "এই কর্মপরিকল্পনার জন্য এসএমএস প্রচেষ্টা ব্যর্থ হয়েছে, তাই আমি আপনাকে পরবর্তী ধাপগুলো মুখে বলে দিচ্ছি।"
+                    if same_plan
+                    else "এই কলে আগের একটি এসএমএস প্রচেষ্টা ব্যর্থ হয়েছিল, তাই আমি এই কলে আরেকটি এসএমএস পাঠাতে পারছি না। আমি আপনাকে এই প্রকল্পের পরবর্তী ধাপগুলো মুখে বলে দিচ্ছি।"
+                ),
+            }.get(
+                lang,
+                "The SMS attempt for this action plan failed, so I will read the application steps aloud instead."
+                if same_plan
+                else "An earlier SMS attempt during this call failed, so I cannot send another SMS on this call. "
+                "Here are the application steps for this scheme by voice instead.",
+            )
+
+        if session.send_state == SendState.CLAIMED:
+            return {
+                Language.HI: (
+                    "इस कार्य-योजना के लिए एसएमएस अनुरोध पहले से प्रक्रिया में है। मैं आपको अगले कदम बोलकर भी बता रहा हूँ।"
+                    if same_plan
+                    else "इस कॉल पर एक एसएमएस अनुरोध पहले से प्रक्रिया में है, इसलिए मैं अभी दूसरा एसएमएस नहीं भेज सकता। मैं आपको इस योजना के अगले कदम बोलकर बता रहा हूँ।"
+                ),
+                Language.BN: (
+                    "এই কর্মপরিকল্পনার জন্য একটি এসএমএস অনুরোধ ইতিমধ্যেই প্রক্রিয়াধীন রয়েছে। আমি আপনাকে পরবর্তী ধাপগুলো মুখেও বলে দিচ্ছি।"
+                    if same_plan
+                    else "এই কলে একটি এসএমএস অনুরোধ ইতিমধ্যেই প্রক্রিয়াধীন রয়েছে, তাই আমি এখন আরেকটি এসএমএস পাঠাতে পারছি না। আমি আপনাকে এই প্রকল্পের পরবর্তী ধাপগুলো মুখে বলে দিচ্ছি।"
+                ),
+            }.get(
+                lang,
+                "An SMS request for this action plan is already in progress. Here are the application steps by voice as well."
+                if same_plan
+                else "An SMS request is already in progress on this call, so I cannot send another SMS right now. "
+                "Here are the application steps for this scheme by voice instead.",
+            )
+
+        return {
+            Language.HI: (
+                "इस कार्य-योजना के लिए एसएमएस पहले ही भेजा जा चुका है। मैं आपको अगले कदम बोलकर भी बता रहा हूँ।"
+                if same_plan
+                else "इस कॉल पर पहले की योजना के लिए एसएमएस भेजा जा चुका है, इसलिए मैं इस योजना के लिए दूसरा एसएमएस नहीं भेज सकता। मैं आपको इसके अगले कदम बोलकर बता रहा हूँ।"
+            ),
+            Language.BN: (
+                "এই কর্মপরিকল্পনার জন্য ইতিমধ্যেই এসএমএস পাঠানো হয়েছে। আমি আপনাকে পরবর্তী ধাপগুলো মুখেও বলে দিচ্ছি।"
+                if same_plan
+                else "এই কলে আগের একটি পরিকল্পনার জন্য ইতিমধ্যেই এসএমএস পাঠানো হয়েছে, তাই আমি এই প্রকল্পের জন্য আরেকটি এসএমএস পাঠাতে পারছি না। আমি আপনাকে আবেদনের ধাপগুলো মুখে বলে দিচ্ছি।"
+            ),
+        }.get(
+            lang,
+            "An SMS for this action plan has already been sent on this call. Here are the application steps by voice as well."
+            if same_plan
+            else "An SMS was already sent for an earlier scheme on this call, so I cannot send another SMS for this scheme. "
+            "Here are the application steps by voice instead.",
+        )
 
     def _current_pending_field(self, session: SessionState) -> Optional[str]:
         for scheme_id in session.candidate_scheme_ids:
@@ -138,15 +204,13 @@ class DialogueController:
                 plan = session.action_plan
                 if session.send_state != SendState.NOT_SENT:
                     session.stage = DialogueStage.EXPLAINING
-                    dup_reply = {
-                        Language.HI: "इस कार्य-योजना के लिए एसएमएस अनुरोध पहले ही दर्ज किया जा चुका है। यदि आप चाहें तो मैं चरण बोलकर दोहरा सकता हूँ।",
-                        Language.BN: "এই কর্মপরিকল্পনার জন্য এসএমএস অনুরোধ ইতিমধ্যেই নথিভুক্ত হয়েছে। আপনি চাইলে আমি ধাপগুলো মুখে বলে শোনাতে পারি।",
-                    }.get(
-                        session.language,
-                        "An SMS request for this action plan has already been recorded. "
-                        "Let me know if you would like me to read the steps aloud.",
+                    notice = self._sms_unavailable_notice(session, plan)
+                    spoken = format_spoken_plan(plan, session.language)
+                    return self._build_output(
+                        session,
+                        f"{notice}\n{spoken}",
+                        plan_revision=plan.plan_revision,
                     )
-                    return self._build_output(session, dup_reply)
 
                 session.consent_state = ConsentState.GRANTED
                 session.consented_plan_revision = plan.plan_revision
@@ -191,6 +255,24 @@ class DialogueController:
                     "No problem, I will not send an SMS. "
                     "Let me know if you want me to repeat the steps or check another scheme.",
                 )
+
+        # 2b. Caller asks to read/repeat application steps aloud (without re-running discovery)
+        if interp.intent == "repeat_steps" and not slot_changed:
+            if session.action_plan is not None and session.action_plan.actionable_schemes:
+                session.stage = DialogueStage.EXPLAINING
+                return self._build_output(
+                    session,
+                    format_spoken_plan(session.action_plan, session.language),
+                    plan_revision=session.action_plan.plan_revision,
+                )
+            no_plan_reply = {
+                Language.HI: "अभी दोहराने के लिए कोई सक्रिय कार्य-योजना उपलब्ध नहीं है। कृपया बताएं कि आप किस योजना की जाँच करना चाहते हैं।",
+                Language.BN: "এই মুহূর্তে শোনানোর মতো কোনো সক্রিয় কর্মপরিকল্পনা নেই। আপনি কোন প্রকল্পটি যাচাই করতে চান তা বলুন।",
+            }.get(
+                session.language,
+                "There is no active application plan to read aloud yet. Please tell me which scheme you would like to check.",
+            )
+            return self._build_output(session, no_plan_reply)
 
         # 3. Caller does not know / skips a pending criterion
         if interp.intent == "unknown_answer" and pending_field is not None:
@@ -238,17 +320,33 @@ class DialogueController:
 
         plan = self._toolkit.build_plan(assessments)
 
-        # 6a. Actionable match -> explain & ask explicit SMS consent
+        # 6a. Actionable match -> explain & either ask SMS consent or read plan aloud if SMS is unavailable
         if plan.actionable_schemes:
             session.action_plan = plan
-            session.stage = DialogueStage.CONFIRMING_SMS
-            session.consent_state = ConsentState.PENDING
-            session.consented_plan_revision = None
             lang_code = session.language.value.split("-")[0]
             benefits_summary = self._toolkit.scheme_benefits_summary(
                 plan.actionable_schemes[0].scheme_id,
                 lang_code,
             )
+            if session.send_state != SendState.NOT_SENT:
+                session.stage = DialogueStage.EXPLAINING
+                summary = render_eligible_summary(
+                    plan,
+                    session.language,
+                    benefits_summary=benefits_summary,
+                    include_sms_prompt=False,
+                )
+                notice = self._sms_unavailable_notice(session, plan)
+                spoken = format_spoken_plan(plan, session.language)
+                return self._build_output(
+                    session,
+                    f"{summary}\n{notice}\n{spoken}",
+                    plan_revision=plan.plan_revision,
+                )
+
+            session.stage = DialogueStage.CONFIRMING_SMS
+            session.consent_state = ConsentState.PENDING
+            session.consented_plan_revision = None
             return self._build_output(
                 session,
                 render_eligible_summary(

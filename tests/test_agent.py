@@ -193,3 +193,114 @@ def test_prohibited_pii_guardrail_allows_legitimate_scheme_checklists():
     ctrl.handle_turn(session, "Yes, I am a student")
     spoken = format_spoken_plan(session.action_plan, Language.EN)
     assert contains_prohibited_request(spoken) is False
+
+
+def test_second_scheme_after_sent_or_failed_skips_sms_prompt_and_supports_repeat_steps():
+    from app.knowledge.loader import SchemeRecord
+
+    base_registry = load_registry(allow_test_only=True)
+    demo1 = base_registry["demo_scheme_v1"]
+    demo2_data = demo1.model_dump()
+    id_key = "id" if "id" in demo2_data else "scheme_id"
+    demo2_data[id_key] = "demo_scheme_v2"
+    demo2_data["localized_names"] = {
+        "en": "Demo Book Allowance",
+        "hi": "डेमो पुस्तक सहायता",
+        "bn": "ডেমো বই সহায়তা",
+    }
+    demo2_data["aliases"] = ["book allowance", "demo book allowance"]
+    demo2_data["documents"] = {
+        "mandatory": ["Library card", "Enrollment slip"],
+        "optional": [],
+    }
+    demo2 = SchemeRecord.model_validate(demo2_data)
+
+    registry = {**base_registry, "demo_scheme_v2": demo2}
+    ctrl = DialogueController(
+        toolkit=AgentToolkit(registry, allow_test_only=True),
+        provider=MockLLMProvider(),
+    )
+
+    for first_outcome, expected_word in (
+        (SendState.SENT, "already sent"),
+        (SendState.FAILED, "failed"),
+    ):
+        session = SessionState(
+            call_id=f"CA-second-{first_outcome.value}",
+            recipient_verified=True,
+        )
+        ctrl.handle_turn(session, "I am looking for a student grant")
+        ctrl.handle_turn(session, "20")
+        ctrl.handle_turn(session, "Yes, I am a student")
+        t_first_sms = ctrl.handle_turn(session, "Yes, please send the SMS")
+        assert t_first_sms.proposed_action == "send_sms"
+        first_rev = session.action_plan.plan_revision
+
+        # Simulate M1/M4 outcome for the first scheme's SMS
+        session.send_state = first_outcome
+
+        # Caller discovers a second eligible scheme on the same call
+        t_second = ctrl.handle_turn(session, "Check book allowance")
+        assert session.action_plan is not None
+        second_rev = session.action_plan.plan_revision
+        assert second_rev != first_rev
+        assert session.stage == DialogueStage.EXPLAINING
+        assert t_second.proposed_action == "none"
+        text_lower = t_second.chunks[0].text.lower()
+        assert "would you like me to send" not in text_lower
+        assert "already been recorded" not in text_lower
+        assert expected_word in text_lower
+        assert "Library card" in t_second.chunks[0].text
+        assert "Enrollment slip" in t_second.chunks[0].text
+
+        # Asking to read the steps aloud repeats the second plan without re-running discovery
+        t_repeat = ctrl.handle_turn(session, "Please read the steps aloud")
+        assert t_repeat.proposed_action == "none"
+        assert t_repeat.plan_revision == second_rev
+        assert "Library card" in t_repeat.chunks[0].text
+        assert "curated registry" not in t_repeat.chunks[0].text.lower()
+        assert "unavailable" not in t_repeat.chunks[0].text.lower()
+
+
+def test_prohibited_pii_guardrail_blocks_multilingual_solicitations_without_blocking_checklists():
+    from app.messaging.fallback import format_spoken_plan
+
+    blocked_phrases = [
+        "Please type your OTP",
+        "Please submit your IFSC code",
+        "Enter your bank account details",
+        "What is your OTP?",
+        "कृपया अपना ओटीपी बताएं।",
+        "अपना आईएफएससी कोड दर्ज करें।",
+        "अपना आधार नंबर साझा करें।",
+        "দয়া করে আপনার ওটিপি বলুন।",
+        "আপনার আইএফএসসি কোড দিন।",
+        "আপনার আধার নম্বর লিখুন।",
+    ]
+    for phrase in blocked_phrases:
+        assert contains_prohibited_request(phrase) is True, f"Expected blocked: {phrase!r}"
+
+    # Verify zero false positives across all scheme checklists, offline steps, and spoken plans
+    registry = load_registry(allow_test_only=True)
+    toolkit = AgentToolkit(registry, allow_test_only=True)
+    for scheme_id, rec in registry.items():
+        fields_to_check = [
+            " ".join(rec.documents.mandatory + rec.documents.optional),
+            " ".join(f"{s.office_type} {s.jurisdiction} {s.procedure}" for s in rec.offline_steps),
+            rec.benefits_summary or "",
+            *list((rec.localized_benefits_summary or {}).values()),
+        ]
+        for snippet in fields_to_check:
+            assert contains_prohibited_request(snippet) is False, (
+                f"False positive on {scheme_id}: {snippet!r}"
+            )
+
+    # Verify format_spoken_plan passes guardrail in en/hi/bn for demo scheme
+    ctrl = _make_controller()
+    session = SessionState(call_id="CA-spoken-pii", recipient_verified=False)
+    ctrl.handle_turn(session, "student grant")
+    ctrl.handle_turn(session, "20")
+    ctrl.handle_turn(session, "Yes, I am a student")
+    for lang in (Language.EN, Language.HI, Language.BN):
+        spoken = format_spoken_plan(session.action_plan, lang)
+        assert contains_prohibited_request(spoken) is False
