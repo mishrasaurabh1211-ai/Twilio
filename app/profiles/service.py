@@ -50,14 +50,14 @@ class ProfileService:
         return profile
 
     def get_profile(self, user_id: str) -> UserProfile:
-        with self.store._lock:
+        with self.store.transaction():
             profile = self._get_raw(user_id)
             if profile.consent.status != ConsentStatus.GRANTED:
                 raise ConsentRequiredError("Profile data is unavailable after consent withdrawal.")
             return profile
 
     def update_profile(self, user_id: str, req: ProfileUpdateRequest) -> UserProfile:
-        with self.store._lock:
+        with self.store.transaction():
             profile = self.get_profile(user_id)
             if profile.consent.status != ConsentStatus.GRANTED:
                 raise ConsentRequiredError("Cannot update profile attributes after consent withdrawal.")
@@ -70,7 +70,7 @@ class ProfileService:
             return self.store.save(profile)
 
     def update_preferences(self, user_id: str, prefs: NotificationPreferences) -> UserProfile:
-        with self.store._lock:
+        with self.store.transaction():
             profile = self.get_profile(user_id)
             if prefs.sms_enabled and profile.consent.status != ConsentStatus.GRANTED:
                 raise ConsentRequiredError("Cannot enable SMS notifications without active consent.")
@@ -79,7 +79,7 @@ class ProfileService:
             return self.store.save(profile)
 
     def update_consent(self, user_id: str, req: ConsentUpdateRequest) -> UserProfile:
-        with self.store._lock:
+        with self.store.transaction():
             profile = self._get_raw(user_id)
             now = utc_now()
             if req.consent_given:
@@ -96,6 +96,6 @@ class ProfileService:
             return self.store.save(profile)
 
     def delete_profile(self, user_id: str) -> None:
-        with self.store._lock:
+        with self.store.transaction():
             if not self.store.delete(user_id):
                 raise ProfileNotFoundError(f"Profile '{user_id}' not found.")

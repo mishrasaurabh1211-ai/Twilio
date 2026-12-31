@@ -36,11 +36,36 @@ class ProfileStore:
 
         self._fernet = Fernet(raw_key)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._tx_depth = 0
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False, timeout=10.0, isolation_level=None)
         self._init_schema()
 
+
+    def transaction(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def _tx():
+            with self._lock:
+                if self._tx_depth == 0:
+                    self._conn.execute("BEGIN IMMEDIATE")
+                self._tx_depth += 1
+                try:
+                    yield
+                except BaseException:
+                    self._tx_depth -= 1
+                    if self._tx_depth == 0 and self._conn.in_transaction:
+                        self._conn.execute("ROLLBACK")
+                    raise
+                else:
+                    self._tx_depth -= 1
+                    if self._tx_depth == 0 and self._conn.in_transaction:
+                        self._conn.execute("COMMIT")
+
+        return _tx()
+
     def _init_schema(self) -> None:
-        with self._lock, self._conn:
+        with self.transaction():
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS user_profiles (
@@ -66,7 +91,7 @@ class ProfileStore:
 
     def save(self, profile: UserProfile) -> UserProfile:
         encrypted = self._encrypt(profile)
-        with self._lock, self._conn:
+        with self.transaction():
             self._conn.execute(
                 """
                 INSERT INTO user_profiles (user_id, payload_encrypted, consent_status, sms_enabled, updated_at)
@@ -98,7 +123,7 @@ class ProfileStore:
         return self._decrypt(row[0])
 
     def delete(self, user_id: str) -> bool:
-        with self._lock, self._conn:
+        with self.transaction():
             cursor = self._conn.execute(
                 "DELETE FROM user_profiles WHERE user_id = ?",
                 (user_id,),

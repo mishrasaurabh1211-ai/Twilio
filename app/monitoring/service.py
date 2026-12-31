@@ -77,7 +77,11 @@ def _is_valid_source_url(value: Any) -> bool:
     if not isinstance(value, str):
         return False
     stripped = value.strip()
-    return stripped.startswith(("http://", "https://")) and len(stripped) > 10
+    if not stripped or any(ch.isspace() for ch in stripped):
+        return False
+    from urllib.parse import urlparse
+    parsed = urlparse(stripped)
+    return parsed.scheme in ("http", "https") and bool(parsed.hostname) and " " not in parsed.netloc
 
 def _format_alert(scheme_name: str, source_url: str, lang: str, eligibility_status: str) -> str:
     prefix = (

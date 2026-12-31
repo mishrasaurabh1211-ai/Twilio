@@ -33,6 +33,11 @@ def verify_profile_api_key(
 
 
 def _verify_owner(user_id: str, x_profile_owner: Optional[str]) -> None:
+    """Private server-only ownership check.
+
+    Never expose PROFILE_API_KEY to browser/mobile clients. The calling backend
+    must authenticate the end user first and pass X-Profile-Owner.
+    """
     if not x_profile_owner or not secrets.compare_digest(x_profile_owner, user_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

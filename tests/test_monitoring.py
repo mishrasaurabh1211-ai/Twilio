@@ -269,3 +269,20 @@ def test_default_matcher_central_scheme_fallback():
 
     payload = {"state": "central", "name": "PM Scheme"}
     assert _default_matcher(_DummyProfile(), payload) == "T"
+
+
+def test_malformed_source_urls_rejected():
+    import pytest
+    from app.monitoring.service import SchemeMonitorService
+
+    monitor = SchemeMonitorService()
+    for bad_url in ("https:///path", "https://not a host", "ftp://example.gov.in/scheme", "   "):
+        with pytest.raises(ValueError):
+            monitor.register_baseline(
+                "s_bad",
+                {
+                    "name": "Bad URL Scheme",
+                    "verification_status": "verified",
+                    "official_source_url": bad_url,
+                },
+            )

@@ -311,3 +311,45 @@ def test_concurrent_update_cannot_override_consent_withdrawal():
     # Withdrawal always leaves the profile withdrawn with no stale attributes restored
     assert raw.consent.status == ConsentStatus.WITHDRAWN
     assert raw.attributes == {}
+
+
+def test_separate_connection_consent_withdrawal_atomic(tmp_path):
+    import threading
+    from cryptography.fernet import Fernet
+    from app.profiles.models import ConsentUpdateRequest, ProfileCreateRequest, ProfileUpdateRequest
+    from app.profiles.service import ProfileService
+    from app.profiles.store import ProfileStore
+
+    db_file = str(tmp_path / "profiles.db")
+    key = Fernet.generate_key().decode("utf-8")
+    store_a = ProfileStore(db_path=db_file, encryption_key=key)
+    store_b = ProfileStore(db_path=db_file, encryption_key=key)
+    svc_a = ProfileService(store=store_a)
+    svc_b = ProfileService(store=store_b)
+
+    created = svc_a.create_profile(
+        ProfileCreateRequest(consent_given=True, attributes={"state": "West Bengal"})
+    )
+    uid = created.user_id
+
+    errors = []
+
+    def withdraw():
+        try:
+            svc_b.update_consent(uid, ConsentUpdateRequest(consent_given=False))
+        except Exception as exc:
+            errors.append(exc)
+
+    with store_a.transaction():
+        t = threading.Thread(target=withdraw)
+        t.start()
+        t.join(timeout=0.3)
+        svc_a.update_profile(uid, ProfileUpdateRequest(areas_of_interest=["health"]))
+
+    t.join(timeout=5.0)
+    assert not errors
+    raw = store_b.get(uid)
+    assert raw is not None
+    status = raw.consent.status if hasattr(raw, "consent") else raw.consent_given
+    assert getattr(status, "value", status) in ("withdrawn", False)
+    assert raw.attributes == {}
