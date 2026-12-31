@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile and SMS preferences · Haq Mera AI</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="layout">
+    <header class="brand">
+      <p>Haq Mera AI</p>
+      <span>Government scheme guidance</span>
+    </header>
+
+    <article class="card" aria-label="Profile and SMS preferences">
+      <p class="status" id="status" role="status"></p>
+
+      <section id="consent" aria-labelledby="consent-title">
+        <h1 id="consent-title" tabindex="-1">Save a profile?</h1>
+        <p>Save your eligibility details so you can reuse them for future scheme checks. You can withdraw permission or delete your profile at any time.</p>
+        <div class="actions">
+          <button id="agree" type="button">Agree and continue</button>
+          <button class="secondary" id="continue-as-guest" type="button">Continue without saving</button>
+        </div>
+      </section>
+
+      <section id="guest" aria-labelledby="guest-title" hidden>
+        <h1 id="guest-title" tabindex="-1">Continue as a guest</h1>
+        <p>You can still get scheme guidance on your call. If you change your mind, you can choose to save a profile.</p>
+        <button id="return-to-consent" type="button">Review profile consent</button>
+      </section>
+
+      <section id="profile-editor" aria-labelledby="editor-title" hidden>
+        <h1 id="editor-title" tabindex="-1">Create your profile</h1>
+        <p>Use sample details to try the profile form.</p>
+        <form id="profile-form" autocomplete="off">
+          <div class="field">
+            <label for="age">Age in years</label>
+            <input id="age" name="age" type="number" inputmode="numeric" min="0" max="120" step="1" required>
+          </div>
+          <div class="field">
+            <label for="residence">State or union territory</label>
+            <input id="residence" name="residence" type="text" maxlength="80" placeholder="e.g. West Bengal" required>
+          </div>
+          <div class="actions">
+            <button type="submit">Save profile</button>
+            <button class="secondary" id="cancel-edit" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="profile" aria-labelledby="profile-title" hidden>
+        <h1 id="profile-title" tabindex="-1">Your profile</h1>
+        <dl class="details">
+          <div><dt>Age</dt><dd id="saved-age"></dd></div>
+          <div><dt>State or union territory</dt><dd id="saved-residence"></dd></div>
+        </dl>
+        <div class="actions">
+          <button id="edit-profile" type="button">Edit profile</button>
+          <button class="secondary" id="open-preferences" type="button">SMS preferences</button>
+        </div>
+        <div class="account-actions">
+          <button class="text-button" id="withdraw-consent" type="button">Withdraw consent</button>
+          <button class="text-button" id="delete-profile" type="button">Delete profile</button>
+        </div>
+      </section>
+
+      <section id="preferences" aria-labelledby="preferences-title" hidden>
+        <h1 id="preferences-title" tabindex="-1">SMS preferences</h1>
+        <p>Choose which future scheme alerts you want by SMS.</p>
+        <p class="note">This demo uses a simulated verified recipient.</p>
+        <form id="preferences-form" autocomplete="off">
+          <label class="preference">
+            <input id="scheme-updates" name="scheme_updates" type="checkbox">
+            <span><strong>Scheme updates</strong><small>Changes or newly available schemes</small></span>
+          </label>
+          <label class="preference">
+            <input id="deadline-reminders" name="deadline_reminders" type="checkbox">
+            <span><strong>Deadline reminders</strong><small>Upcoming application deadlines</small></span>
+          </label>
+          <p class="note">These choices cover future alerts. The agent asks separately before texting an action plan from a call.</p>
+          <div class="actions">
+            <button type="submit">Save preferences</button>
+            <button class="secondary" id="cancel-preferences" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+
+      <noscript><p>Enable JavaScript to try this profile demo.</p></noscript>
+    </article>
+
+    <p class="note">Use sample data. This demo resets when you reload the page.</p>
+  </main>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-description"></p>
+    <form class="actions" method="dialog">
+      <button class="secondary" value="cancel" autofocus>Cancel</button>
+      <button class="danger" id="confirm-removal" value="confirm"></button>
+    </form>
+  </dialog>
+</body>
+</html>
