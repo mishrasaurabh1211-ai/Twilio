@@ -37,9 +37,11 @@ class _FakeController:
         self.reply_text = reply_text
         self.handle_turn_calls: list[tuple[str, Language, str]] = []
         self.state_ids: list[int] = []
+        self.states: list[SessionState] = []
 
     def handle_turn(self, state: SessionState, utterance: str) -> TurnOutput:
         state.turn_id += 1
+        self.states.append(state)
         self.state_ids.append(id(state))
         self.handle_turn_calls.append((state.call_id, state.language, utterance))
         text = self.reply_text or f"Turn {state.turn_id} in {state.language.value}."

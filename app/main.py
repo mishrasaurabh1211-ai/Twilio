@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 
 from app.config import Settings
+from app.profiles import ProfileService, create_profiles_router
 from app.security import valid_http_request
 from app.sessions import ConnectionLimiter, SessionStore
 from app.turns import EchoTurnService, TurnService
@@ -52,7 +53,10 @@ def _build_default_turn_service() -> tuple[TurnService, str]:
 
 
 def create_app(
-    *, settings: Settings | None = None, turn_service: TurnService | None = None
+    *,
+    settings: Settings | None = None,
+    turn_service: TurnService | None = None,
+    profile_service: ProfileService | None = None,
 ) -> FastAPI:
     """Create an injectable application for tests and M2 integration."""
 
@@ -83,10 +87,18 @@ def create_app(
         limiter=limiter,
         turn_service=active_turn_service,
     )
+    active_profile_service = profile_service
+    if active_profile_service is None and os.getenv("PROFILE_API_KEY") and os.getenv("PROFILE_ENCRYPTION_KEY"):
+        active_profile_service = ProfileService()
+
     app.state.settings = active_settings
     app.state.session_store = store
     app.state.relay = relay
     app.state.mode = mode
+    app.state.profile_service = active_profile_service
+
+    if active_profile_service is not None:
+        app.include_router(create_profiles_router(service=active_profile_service))
 
     @app.get("/health")
     async def health() -> dict[str, str]:
