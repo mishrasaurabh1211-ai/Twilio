@@ -36,6 +36,7 @@ class _FakeController:
     def __init__(self, reply_text: str | None = None) -> None:
         self.reply_text = reply_text
         self.handle_turn_calls: list[tuple[str, Language, str]] = []
+        self.states: list[SessionState] = []
         self.state_ids: list[int] = []
         self.states: list[SessionState] = []
 
@@ -82,7 +83,7 @@ def test_session_created_once_and_reused_per_call_sid() -> None:
 
     assert out1 == f"Turn 1 in {Language.EN.value}."
     assert out2 == f"Turn 2 in {Language.EN.value}."
-    assert len(set(controller.state_ids)) == 1
+    assert controller.states[0] is controller.states[1]
     assert controller.handle_turn_calls[0][:2] == ("CA_REUSE", Language.EN)
 
 
@@ -167,7 +168,7 @@ def test_drop_session_clears_state_and_recreates_on_next_turn() -> None:
     assert "".join(_collect_chunks(service, session, "After drop")) == (
         f"Turn 1 in {Language.EN.value}."
     )
-    assert len(set(controller.state_ids)) == 2
+    assert controller.states[0] is not controller.states[1]
 
 
 def test_preserves_real_turn_output_chunk_boundaries() -> None:

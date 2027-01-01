@@ -14,6 +14,7 @@ IntentType = Literal[
     "consent_yes",
     "consent_no",
     "unknown_answer",
+    "repeat_steps",
     "goodbye",
     "clarify",
 ]
@@ -56,6 +57,18 @@ _UNKNOWN_RE = re.compile(
     r"\b(don't know|do not know|not sure|no idea|skip)\b", re.IGNORECASE
 )
 _GOODBYE_RE = re.compile(r"\b(goodbye|bye|hang up|end call)\b", re.IGNORECASE)
+_REPEAT_STEPS_RE = re.compile(
+    r"(?:\b(?:read|repeat|say|speak|tell|give)\b[^.?!\n]{0,35}\b(?:steps?|plan|checklist|instructions?|guidance|aloud)\b"
+    r"|\b(?:read|speak)\s+(?:it|them|that)?\s*aloud\b"
+    r"|\brepeat\s+(?:that|it|please)\b"
+    r"|(?:कदम|चरण|प्रक्रिया)[^.?!।\n]{0,25}(?:दोहरा|बता|पढ़|सुना)"
+    r"|बोलकर\s*(?:बता|सुना|पढ़)"
+    r"|फिर\s*से\s*बता"
+    r"|(?:ধাপগুলো|ধাপ|পদ্ধতি)[^.?!।\n]{0,25}(?:বলুন|পড়ে|শোনান|আবার)"
+    r"|মুখে\s*(?:বলুন|বলে)"
+    r"|আবার\s*বলুন)",
+    re.IGNORECASE,
+)
 
 
 class MockLLMProvider:
@@ -130,6 +143,10 @@ class MockLLMProvider:
                 return TurnInterpretation(intent="consent_no", language=detected_lang)
             if _YES_RE.search(lower):
                 return TurnInterpretation(intent="consent_yes", language=detected_lang)
+
+        # Explicit request to read or repeat application steps aloud
+        if not extracted and _REPEAT_STEPS_RE.search(text):
+            return TurnInterpretation(intent="repeat_steps", language=detected_lang)
 
         # Caller does not know / skips the pending field
         if pending_field and not extracted and _UNKNOWN_RE.search(lower):
