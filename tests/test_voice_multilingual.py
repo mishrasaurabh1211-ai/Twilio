@@ -129,3 +129,26 @@ def test_three_consecutive_turns_and_diagnostics_do_not_log_spoken_text(
     assert "reply_sent" in caplog.text
     assert "code=64106" in caplog.text
     assert private_marker not in caplog.text
+
+
+def test_native_script_language_switch_and_round_trip(voice_settings):
+    with TestClient(_agent_application(voice_settings)) as client:
+        with client.websocket_connect("/voice/relay") as ws:
+            ws.send_json({"type": "setup", "callSid": "CA-native-switch", "lang": "en-US"})
+
+            for utterance, original, target, expected_snippet in (
+                ("বাংলায় বলুন", "en-US", "bn-IN", "বাংলায়"),
+                ("हिंदी में बोलें", "bn-IN", "hi-IN", "हिंदी"),
+                ("अंग्रेज़ी में बोलें", "hi-IN", "en-IN", "English"),
+            ):
+                switched = _turn(ws, utterance, original)
+                assert switched[0] == {
+                    "type": "language",
+                    "ttsLanguage": target,
+                    "transcriptionLanguage": target,
+                }
+                assert switched[1]["lang"] == target
+                full_reply = "".join(e.get("token", "") for e in switched if e.get("type") == "text")
+                assert expected_snippet in full_reply
+
+        assert client.get("/ready").json()["active_sessions"] == 0
