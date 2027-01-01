@@ -192,9 +192,16 @@ class DialogueController:
         # 1. Explicit hangup / goodbye
         if interp.intent == "goodbye":
             session.stage = DialogueStage.CLOSED
+            goodbye_reply = {
+                Language.HI: "हक मेरा एआई को कॉल करने के लिए धन्यवाद। नमस्ते।",
+                Language.BN: "হক মেরা এআই-এ কল করার জন্য ধন্যবাদ। বিদায়।",
+            }.get(
+                session.language,
+                "Thank you for calling Haq Mera AI. Goodbye.",
+            )
             return self._build_output(
                 session,
-                "Thank you for calling Haq Mera AI. Goodbye.",
+                goodbye_reply,
                 proposed_action="end_call",
             )
 
@@ -250,11 +257,39 @@ class DialogueController:
                         expected_plan_revision=session.action_plan.plan_revision,
                     )
                     return self._build_output(session, reply)
-                return self._build_output(
-                    session,
+                no_sms_reply = {
+                    Language.HI: "कोई बात नहीं, मैं एसएमएस नहीं भेजूँगा। यदि आप चाहें तो मैं चरण दोहरा सकता हूँ या किसी अन्य योजना की जाँच कर सकता हूँ।",
+                    Language.BN: "কোনো সমস্যা নেই, আমি এসএমএস পাঠাব না। আপনি চাইলে আমি ধাপগুলো আবার বলতে পারি বা অন্য কোনো প্রকল্প যাচাই করতে পারি।",
+                }.get(
+                    session.language,
                     "No problem, I will not send an SMS. "
                     "Let me know if you want me to repeat the steps or check another scheme.",
                 )
+                return self._build_output(session, no_sms_reply)
+
+        # 2a. Explicit language-only switch without a new query or slot change
+        if interp.intent == "switch_language" and not slot_changed:
+            if session.stage == DialogueStage.CONFIRMING_SMS and session.action_plan is not None:
+                switch_sms_reply = {
+                    Language.HI: "ठीक है, हम हिंदी में बात करेंगे। क्या आप चाहेंगे कि मैं इस योजना के दस्तावेज़ और अगले कदम एसएमएस से भेज दूँ?",
+                    Language.BN: "ঠিক আছে, আমরা বাংলায় কথা বলব। আপনি কি চান যে আমি এই প্রকল্পের নথিপত্র এবং পরবর্তী ধাপগুলো এসএমএস-এ পাঠাই?",
+                }.get(
+                    session.language,
+                    "Sure, I will continue in English. Would you like me to send the document checklist and next steps by SMS?",
+                )
+                return self._build_output(
+                    session,
+                    switch_sms_reply,
+                    plan_revision=session.action_plan.plan_revision,
+                )
+            switch_reply = {
+                Language.HI: "ठीक है, हम हिंदी में बात करेंगे। आप किस सरकारी योजना या लाभ के बारे में जानना चाहते हैं?",
+                Language.BN: "ঠিক আছে, আমরা বাংলায় কথা বলব। আপনি কোন সরকারি প্রকল্প বা সুবিধা সম্পর্কে জানতে চান?",
+            }.get(
+                session.language,
+                "Sure, I will continue in English. Which government scheme or benefit would you like to check?",
+            )
+            return self._build_output(session, switch_reply)
 
         # 2b. Caller asks to read/repeat application steps aloud (without re-running discovery)
         if interp.intent == "repeat_steps" and not slot_changed:

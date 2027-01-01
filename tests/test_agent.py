@@ -304,3 +304,114 @@ def test_prohibited_pii_guardrail_blocks_multilingual_solicitations_without_bloc
     for lang in (Language.EN, Language.HI, Language.BN):
         spoken = format_spoken_plan(session.action_plan, lang)
         assert contains_prohibited_request(spoken) is False
+
+
+def test_multilingual_provider_handles_hi_bn_slots_consent_unknown_and_cross_script_switch():
+    provider = MockLLMProvider()
+
+    # Cross-script explicit language requests beat script detection
+    sw_bn = provider.interpret_turn(
+        utterance="बंगाली में बोलिए",
+        stage=DialogueStage.GREETING,
+        language=Language.HI,
+        known_slots={},
+        pending_field=None,
+    )
+    assert sw_bn.intent == "switch_language"
+    assert sw_bn.language == Language.BN
+
+    sw_en = provider.interpret_turn(
+        utterance="ইংরেজিতে বলুন",
+        stage=DialogueStage.GREETING,
+        language=Language.BN,
+        known_slots={},
+        pending_field=None,
+    )
+    assert sw_en.intent == "switch_language"
+    assert sw_en.language == Language.EN
+
+    # Devanagari and Bengali numerals & phrasing for age
+    age_hi = provider.interpret_turn(
+        utterance="मेरी उम्र २० साल है",
+        stage=DialogueStage.COLLECTING,
+        language=Language.EN,
+        known_slots={},
+        pending_field="age",
+    )
+    assert age_hi.intent == "provide_info"
+    assert age_hi.language == Language.HI
+    assert age_hi.extracted_slots["age"] == 20
+
+    age_bn = provider.interpret_turn(
+        utterance="আমার বয়স ২৫ বছর",
+        stage=DialogueStage.COLLECTING,
+        language=Language.EN,
+        known_slots={},
+        pending_field="age",
+    )
+    assert age_bn.intent == "provide_info"
+    assert age_bn.language == Language.BN
+    assert age_bn.extracted_slots["age"] == 25
+
+    # Student positive & negative self-statements
+    stu_bn_no = provider.interpret_turn(
+        utterance="আমি ছাত্র নই",
+        stage=DialogueStage.COLLECTING,
+        language=Language.BN,
+        known_slots={},
+        pending_field="student",
+    )
+    assert stu_bn_no.extracted_slots["student"] is False
+
+    # Unknown answer in HI/BN must not be misread as boolean False
+    unk_hi = provider.interpret_turn(
+        utterance="पता नहीं",
+        stage=DialogueStage.COLLECTING,
+        language=Language.HI,
+        known_slots={},
+        pending_field="student",
+    )
+    assert unk_hi.intent == "unknown_answer"
+    assert "student" not in unk_hi.extracted_slots
+
+    unk_bn = provider.interpret_turn(
+        utterance="জানি না",
+        stage=DialogueStage.COLLECTING,
+        language=Language.BN,
+        known_slots={},
+        pending_field="bpl_card",
+    )
+    assert unk_bn.intent == "unknown_answer"
+    assert "bpl_card" not in unk_bn.extracted_slots
+
+
+def test_end_to_end_hindi_and_bengali_eligibility_sms_consent_and_goodbye():
+    ctrl = _make_controller()
+
+    # Hindi flow: verified recipient grants consent in Hindi, then says goodbye in Hindi
+    s_hi = SessionState(call_id="CA-hi-flow", recipient_verified=True)
+    ctrl.handle_turn(s_hi, "student grant")
+    ctrl.handle_turn(s_hi, "मेरी उम्र 20 साल है")
+    assert s_hi.language == Language.HI
+    t_plan = ctrl.handle_turn(s_hi, "हाँ, मैं छात्र हूँ")
+    assert s_hi.stage == DialogueStage.CONFIRMING_SMS
+    assert "एसएमएस" in t_plan.chunks[0].text
+    t_yes = ctrl.handle_turn(s_hi, "हाँ, भेज दीजिए")
+    assert t_yes.proposed_action == "send_sms"
+    t_bye = ctrl.handle_turn(s_hi, "अलविदा")
+    assert t_bye.proposed_action == "end_call"
+    assert "धन्यवाद" in t_bye.chunks[0].text
+
+    # Bengali flow: caller declines SMS in Bengali and gets spoken plan, then says goodbye in Bengali
+    s_bn = SessionState(call_id="CA-bn-flow", recipient_verified=True)
+    ctrl.handle_turn(s_bn, "student grant")
+    ctrl.handle_turn(s_bn, "আমার বয়স ২০ বছর")
+    assert s_bn.language == Language.BN
+    ctrl.handle_turn(s_bn, "হ্যাঁ, আমি ছাত্র")
+    assert s_bn.stage == DialogueStage.CONFIRMING_SMS
+    t_no = ctrl.handle_turn(s_bn, "না, পাঠাবেন না")
+    assert t_no.proposed_action == "none"
+    assert s_bn.consent_state == ConsentState.DECLINED
+    t_bn_bye = ctrl.handle_turn(s_bn, "বিদায়")
+    assert t_bn_bye.proposed_action == "end_call"
+    assert "ধন্যবাদ" in t_bn_bye.chunks[0].text
