@@ -6,10 +6,18 @@ const age = document.querySelector("#age");
 const residence = document.querySelector("#residence");
 const schemeUpdates = document.querySelector("#scheme-updates");
 const deadlineReminders = document.querySelector("#deadline-reminders");
+const preferredLanguage = document.querySelector("#preferred-language");
 const confirmation = document.querySelector("#confirm-dialog");
 
+const defaultPreferences = {
+  schemeUpdates: false,
+  deadlineReminders: false,
+  sms_enabled: false,
+  preferred_language: "en",
+};
+
 let profile = null;
-let preferences = { schemeUpdates: false, deadlineReminders: false };
+let preferences = { ...defaultPreferences };
 let removalMessage = "";
 
 function showScreen(id, message = "") {
@@ -23,7 +31,7 @@ function showScreen(id, message = "") {
 
 function showProfile(message) {
   document.querySelector("#saved-age").textContent = profile.age;
-  document.querySelector("#saved-residence").textContent = profile.residence;
+  document.querySelector("#saved-residence").textContent = profile.state;
   showScreen("profile", message);
 }
 
@@ -36,7 +44,7 @@ function openProfileEditor() {
 
   if (profile) {
     age.value = profile.age;
-    residence.value = profile.residence;
+    residence.value = profile.state;
   }
 
   showScreen("profile-editor");
@@ -80,13 +88,14 @@ profileForm.addEventListener("submit", (event) => {
     return;
   }
 
-  profile = { age: age.valueAsNumber, residence: stateName };
+  profile = { age: age.valueAsNumber, state: stateName };
   showProfile("Profile saved.");
 });
 
 document.querySelector("#open-preferences").addEventListener("click", () => {
   schemeUpdates.checked = preferences.schemeUpdates;
   deadlineReminders.checked = preferences.deadlineReminders;
+  preferredLanguage.value = preferences.preferred_language;
   showScreen("preferences");
 });
 
@@ -99,6 +108,8 @@ preferencesForm.addEventListener("submit", (event) => {
   preferences = {
     schemeUpdates: schemeUpdates.checked,
     deadlineReminders: deadlineReminders.checked,
+    sms_enabled: schemeUpdates.checked || deadlineReminders.checked,
+    preferred_language: preferredLanguage.value,
   };
   showProfile("SMS preferences saved.");
 });
@@ -125,7 +136,7 @@ confirmation.addEventListener("close", () => {
   }
 
   profile = null;
-  preferences = { schemeUpdates: false, deadlineReminders: false };
+  preferences = { ...defaultPreferences };
   profileForm.reset();
   preferencesForm.reset();
   document.querySelector("#saved-age").textContent = "";

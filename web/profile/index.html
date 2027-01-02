@@ -72,6 +72,14 @@
         <p>Choose which future scheme alerts you want by SMS.</p>
         <p class="note">This demo uses a simulated verified recipient.</p>
         <form id="preferences-form" autocomplete="off">
+          <div class="field">
+            <label for="preferred-language">SMS alert language</label>
+            <select id="preferred-language" name="preferred_language">
+              <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="bn">Bengali</option>
+            </select>
+          </div>
           <label class="preference">
             <input id="scheme-updates" name="scheme_updates" type="checkbox">
             <span><strong>Scheme updates</strong><small>Changes or newly available schemes</small></span>
